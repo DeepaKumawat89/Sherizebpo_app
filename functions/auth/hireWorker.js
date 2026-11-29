@@ -20,7 +20,11 @@
 
 const functions = require("firebase-functions/v1");
 const admin = require("firebase-admin");
-const { generateUniqueEmployeeId, idToEmail } = require("../utils/employeeId");
+const {
+    employeeIdCandidates,
+    generateUniqueEmployeeId,
+    idToEmail,
+} = require("../utils/employeeId");
 
 // Workers log in with an automatically generated Employee ID — never an email.
 // Firebase Auth requires an email, so we map the ID to a stable internal
@@ -70,7 +74,16 @@ exports.hireWorker = functions.https.onCall(async (data, context) => {
         throw new functions.https.HttpsError("failed-precondition", "This application cannot be hired in its current status.");
     }
 
-    const employeeId = await generateUniqueEmployeeId(db);
+    const existingApplicantUid = String(application.applicantUid || "").trim();
+    let employeeId = "";
+    if (existingApplicantUid) {
+        const existingProfile = await db.collection("users").doc(existingApplicantUid).get();
+        const existingData = existingProfile.data() || {};
+        employeeId = employeeIdCandidates(
+            existingData.employeeId || existingData.workerId
+        )[0] || "";
+    }
+    employeeId = employeeId || await generateUniqueEmployeeId(db);
     if (!employeeId) {
         throw new functions.https.HttpsError("resource-exhausted", "No four-digit Employee IDs are currently available.");
     }
@@ -112,8 +125,27 @@ exports.hireWorker = functions.https.onCall(async (data, context) => {
             }
 
             // ── Existing in-app applicant: attach email + password ───
+            // Preserve completed first-time setup credentials. Employee ID
+            // login resolves this same Auth user's canonical email.
+            let loginEmail = email;
+            let preservedSetupCredentials = false;
             try {
-                await admin.auth().updateUser(targetUid, { email, password, emailVerified: true });
+                const existingAuthUser = await admin.auth().getUser(targetUid);
+                const existingEmail = String(existingAuthUser.email || "").trim().toLowerCase();
+                const hasPasswordProvider = existingAuthUser.providerData
+                    .some((provider) => provider.providerId === "password");
+                preservedSetupCredentials = existingAuthUser.emailVerified &&
+                    existingEmail.length > 0 && hasPasswordProvider;
+
+                if (preservedSetupCredentials) {
+                    loginEmail = existingEmail;
+                } else {
+                    await admin.auth().updateUser(targetUid, {
+                        email,
+                        password,
+                        emailVerified: true,
+                    });
+                }
             } catch (err) {
                 if (err.code === "auth/email-already-exists") {
                     throw new functions.https.HttpsError("already-exists", "That Employee ID is already in use. Choose a different ID.");
@@ -126,9 +158,11 @@ exports.hireWorker = functions.https.onCall(async (data, context) => {
             try {
                 const previousEmail = String(workerData.email || "").trim().toLowerCase();
                 await workerRef.set({
-                    email,
-                    loginEmail: email,
-                    contactEmail: contactEmail || (previousEmail.endsWith("@sherize.app") ? "" : previousEmail),
+                    email: loginEmail,
+                    loginEmail,
+                    contactEmail: preservedSetupCredentials
+                        ? loginEmail
+                        : contactEmail || (previousEmail.endsWith("@sherize.app") ? "" : previousEmail),
                     employeeId,
                     workerId: employeeId,
                     onboardingStatus: "active",

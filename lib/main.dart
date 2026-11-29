@@ -275,7 +275,8 @@ class _SherizeAppState extends State<SherizeApp> with WidgetsBindingObserver {
   /// Returns the correct initial screen based on auth state.
   ///
   /// Priority:
-  ///  1. Authenticated users go directly to their respective dashboard.
+  ///  1. Authenticated employees pass through the setup verification gate.
+  ///     Admin and developer users go directly to their dashboards.
   ///  2. Unauthenticated users go directly to login.
   Widget _buildInitialScreen(
     AuthService auth,
@@ -288,14 +289,9 @@ class _SherizeAppState extends State<SherizeApp> with WidgetsBindingObserver {
       String role,
     }) routingState,
   ) {
-    // Authenticated users are never sent back to onboarding or login.
-    // Firebase Auth persists the session on device; if currentUser is non-null
-    // the user is still signed in and should go directly to their dashboard.
-    //
-    // IMPORTANT: Do NOT route to /verify-gate on app restart. That screen is
-    // only meant for fresh logins (post-OTP). Sending restoring sessions there
-    // causes users with emailVerified=false in Firestore to be dumped to the
-    // email entry screen on every restart instead of their dashboard.
+    // Firebase Auth persists the session on device. Restored employees still
+    // pass through the verification gate so incomplete setup resumes before
+    // Dashboard is shown. Privileged workspaces keep their existing routing.
     if (routingState.developer) {
       return const _RouteRedirect(route: AppRoutes.devDashboard);
     }
@@ -313,7 +309,11 @@ class _SherizeAppState extends State<SherizeApp> with WidgetsBindingObserver {
         return _RouteRedirect(route: AppRoutes.adminDashboard,
             arguments: routingState.adminRole);
       }
-      return const _RouteRedirect(route: '/dashboard');
+      final role = routingState.role.trim().toLowerCase();
+      if (role == 'worker' || role == 'employee') {
+        return const _RouteRedirect(route: AppRoutes.verifyGate);
+      }
+      return const _RouteRedirect(route: AppRoutes.dashboard);
     }
     return const _RouteRedirect(route: AppRoutes.login);
   }

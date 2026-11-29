@@ -1,449 +1,265 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:firebase_auth/firebase_auth.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:cloud_functions/cloud_functions.dart';
 import 'package:lucide_icons/lucide_icons.dart';
+import 'package:provider/provider.dart';
+
 import '../../core/constants/constants.dart';
-import '../../core/utils/snackbar_utils.dart';
 import '../../routes.dart';
-import '../../widgets/custom_button.dart';
-import '../../widgets/custom_popup_menu.dart';
+import '../../services/auth_service.dart';
+import '../../widgets/developer_credit.dart';
+import '../jobs/job_banner_popup.dart';
+import '../jobs/public_jobs_screen.dart';
+import 'otp_screen.dart';
+
+// ─── Palette (unchanged) ─────────────────────────────────────────────────────
+const Color _headerIndigo = Color(0xFF6366F1);
+const Color _deepIndigo = Color(0xFF3C2FE3);
+const Color _indigo = Color(0xFF4638E5);
+const Color _blueViolet = Color(0xFF5144E7);
+const Color _violet = Color(0xFF675BE9);
+const Color _lavender = Color(0xFF9B91F0);
+
+const String _logoAsset = 'assets/images/sherize_logo.png';
+
+const LinearGradient _indigoGradient = LinearGradient(
+  begin: Alignment.topLeft,
+  end: Alignment.bottomRight,
+  colors: [_headerIndigo, _indigo, _deepIndigo],
+);
+
+const String _title = 'Register with mobile number';
+const String _subtitle =
+    'Enter your mobile number to receive a verification code.';
 
 class SignupScreen extends StatefulWidget {
-  const SignupScreen({Key? key}) : super(key: key);
+  const SignupScreen({super.key});
 
   @override
   State<SignupScreen> createState() => _SignupScreenState();
 }
 
 class _SignupScreenState extends State<SignupScreen> {
-  final _formKey = GlobalKey<FormState>();
-  final _nameCtrl = TextEditingController();
-  final _ageCtrl = TextEditingController();
-  final _emailCtrl = TextEditingController();
+  static final RegExp _phonePattern = RegExp(r'^[6-9]\d{9}$');
 
-  bool _isLoading = false;
-  bool _isVerifyingEmail = false;
-  bool _emailVerificationSent = false;
-  bool _emailVerified = false;
-  String _verificationSentForEmail = '';
-  String _gender = 'Female';
+  final _formKey = GlobalKey<FormState>();
+  final _phoneCtrl = TextEditingController();
+
+  bool _loading = false;
+  String? _error;
+  Timer? _jobPopupTimer;
+  bool _jobPopupShown = false;
+
+  // ─── Lifecycle & logic (behaviour unchanged) ──────────────────────────────
 
   @override
-  void dispose() {
-    _nameCtrl.dispose();
-    _ageCtrl.dispose();
-    _emailCtrl.dispose();
-    super.dispose();
+  void initState() {
+    super.initState();
+    _scheduleJobPopup();
   }
 
-  // ─── Helpers ────────────────────────────────────────────────────
-
-  void _showSnackBar(String message, Color color) {
-    if (color == AppColors.success) {
-      SnackBarUtils.showSuccess(message);
-    } else if (color == AppColors.error) {
-      SnackBarUtils.showError(message);
-    } else {
-      SnackBarUtils.showInfo(message);
-    }
-  }
-
-  /// Validates name, age (≥ 20), and email format before sending
-  bool _validateBeforeSend() {
-    if (_nameCtrl.text.trim().isEmpty) {
-      _showSnackBar('Please enter your full name.', AppColors.error);
-      return false;
-    }
-    final age = int.tryParse(_ageCtrl.text.trim());
-    if (age == null || age < 20) {
-      _showSnackBar('You must be at least 20 years old to register.', AppColors.error);
-      return false;
-    }
-    final email = _emailCtrl.text.trim();
-    if (email.isEmpty || !RegExp(r'^[\w-\.]+@([\w-]+\.)+[\w-]{2,4}$').hasMatch(email)) {
-      _showSnackBar('Please enter a valid email address.', AppColors.error);
-      return false;
-    }
-    return true;
-  }
-
-  // ─── Send Verification Email via Cloud Function ─────────────────
-  //
-  // WHY Cloud Function?
-  //   The client-side linkWithCredential() and updateEmail() both throw
-  //   [firebase_auth/requires-recent-login] even for newly signed-in users.
-  //   The Cloud Function uses the Firebase Admin SDK which has elevated
-  //   privileges and sets the email directly — no recent-login required.
-  //
-  Future<void> _sendVerificationEmail() async {
-    if (!_validateBeforeSend()) return;
-
-    final email = _emailCtrl.text.trim();
-    setState(() => _isVerifyingEmail = true);
-
-    try {
-      final callable = FirebaseFunctions.instance
-          .httpsCallable('sendEmailVerificationLink');
-      await callable.call({'email': email});
-
-      setState(() {
-        _emailVerificationSent = true;
-        _emailVerified = false;
-        _verificationSentForEmail = email;
-      });
-
-      _showSnackBar(
-        'Verification link sent to $email. Check your inbox or spam folder.',
-        AppColors.success,
-      );
-    } on FirebaseFunctionsException catch (e) {
-      final msg = e.message ?? 'Failed to send verification email.';
-      _showSnackBar(msg, AppColors.error);
-    } catch (e) {
-      _showSnackBar('Error: ${e.toString()}', AppColors.error);
-    } finally {
-      if (mounted) setState(() => _isVerifyingEmail = false);
-    }
-  }
-
-  // ─── Check If Email Was Verified ────────────────────────────────
-
-  Future<void> _checkEmailVerification() async {
-    setState(() => _isVerifyingEmail = true);
-    try {
-      await FirebaseAuth.instance.currentUser?.reload();
-      final freshUser = FirebaseAuth.instance.currentUser;
-      if (freshUser != null && freshUser.emailVerified) {
-        setState(() => _emailVerified = true);
-        _showSnackBar('Email verified successfully!', AppColors.success);
-      } else {
-        _showSnackBar(
-          'Email not verified yet. Please check your inbox or spam and click the link.',
-          AppColors.warning,
-        );
+  void _scheduleJobPopup([Duration delay = const Duration(seconds: 5)]) {
+    _jobPopupTimer?.cancel();
+    _jobPopupTimer = Timer(delay, () {
+      if (!mounted ||
+          _jobPopupShown ||
+          ModalRoute.of(context)?.isCurrent != true) {
+        return;
       }
-    } catch (e) {
-      _showSnackBar('Error checking verification: ${e.toString()}', AppColors.error);
-    } finally {
-      if (mounted) setState(() => _isVerifyingEmail = false);
-    }
-  }
-
-  // ─── Reset Email (allow user to change and resend) ──────────────
-
-  void _changeEmail() {
-    setState(() {
-      _emailVerificationSent = false;
-      _emailVerified = false;
-      _verificationSentForEmail = '';
+      if (_loading) {
+        _scheduleJobPopup(const Duration(seconds: 1));
+        return;
+      }
+      _jobPopupShown = true;
+      unawaited(_showJobPopup());
     });
   }
 
-  // ─── Save Profile to Firestore ───────────────────────────────────
+  Future<void> _showJobPopup() async {
+    if (!mounted) return;
+    final selectedJob = await showJobBannerPopup(context);
+    if (!mounted || selectedJob == null) return;
+    await showPublicJobApplicationSheet(
+      context,
+      jobId: selectedJob.id,
+      jobTitle: selectedJob.title,
+    );
+  }
 
-  Future<void> _saveProfile() async {
-    if (!_formKey.currentState!.validate()) return;
+  @override
+  void dispose() {
+    _jobPopupTimer?.cancel();
+    _phoneCtrl.dispose();
+    super.dispose();
+  }
 
-    if (!_emailVerified) {
-      _showSnackBar('Please verify your email address to continue.', AppColors.error);
-      return;
-    }
+  Future<void> _sendOtp() async {
+    if (_loading || !_formKey.currentState!.validate()) return;
 
-    setState(() => _isLoading = true);
+    final phone = '+91${_phoneCtrl.text.trim()}';
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _error = null;
+      _loading = true;
+    });
 
     try {
-      final user = FirebaseAuth.instance.currentUser;
-      if (user != null) {
-        await FirebaseFirestore.instance.collection('users').doc(user.uid).set({
-          'name': _nameCtrl.text.trim(),
-          'fullName': _nameCtrl.text.trim(),
-          'gender': _gender,
-          'age': int.parse(_ageCtrl.text.trim()),
-          'email': _emailCtrl.text.trim(),
-          'emailVerified': true,
-          'kycStatus': 'pending',
-          'onboardingStatus': 'applicant', // new joiners browse/apply to jobs until hired
-          'walletBalance': 0,
-          'totalTasksCompleted': 0,
-          'updatedAt': FieldValue.serverTimestamp(),
-        }, SetOptions(merge: true));
-
-        if (mounted) {
+      await context.read<AuthService>().sendOtp(
+        phone,
+        onVerified: () {
+          if (!mounted) return;
           Navigator.pushNamedAndRemoveUntil(
-            context, AppRoutes.dashboard, (_) => false,
+            context,
+            AppRoutes.verifyGate,
+            (_) => false,
           );
-        }
-      }
-    } catch (e) {
-      _showSnackBar('Failed to save profile: ${e.toString()}', AppColors.error);
-    } finally {
-      if (mounted) setState(() => _isLoading = false);
+        },
+        onCodeSent: (verificationId) {
+          if (mounted) setState(() => _loading = false);
+          if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
+
+          showModalBottomSheet<void>(
+            context: context,
+            isScrollControlled: true,
+            backgroundColor: Colors.transparent,
+            shape: const RoundedRectangleBorder(
+              borderRadius: BorderRadius.vertical(
+                top: Radius.circular(AppSizes.radiusXxl),
+              ),
+            ),
+            clipBehavior: Clip.antiAlias,
+            builder: (_) => FractionallySizedBox(
+              heightFactor: 0.9,
+              child: OtpScreen(
+                phone: phone,
+                verificationId: verificationId,
+                embedded: true,
+              ),
+            ),
+          );
+        },
+        onError: (error) {
+          if (!mounted) return;
+          setState(() {
+            _loading = false;
+            _error = error;
+          });
+        },
+      );
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _error = 'Failed to send OTP. Please try again.';
+      });
     }
   }
 
-  // ─── Build ────────────────────────────────────────────────────────
+  void _returnToLogin() {
+    Navigator.pushReplacementNamed(context, AppRoutes.login);
+  }
+
+  static String? _validatePhone(String? value) =>
+      _phonePattern.hasMatch(value?.trim() ?? '')
+          ? null
+          : 'Enter a valid 10-digit mobile number';
+
+  // ─── Build ────────────────────────────────────────────────────────────────
 
   @override
   Widget build(BuildContext context) {
-    final userPhone = FirebaseAuth.instance.currentUser?.phoneNumber ?? 'Unknown';
+    return PopScope(
+      canPop: Navigator.of(context).canPop(),
+      onPopInvokedWithResult: (didPop, result) {
+        if (!didPop) _returnToLogin();
+      },
+      child: Scaffold(
+        resizeToAvoidBottomInset: true,
+        backgroundColor: AppColors.surface,
+        body: LayoutBuilder(
+          builder: (context, constraints) {
+            final wide = constraints.maxWidth >= 760;
+            final compact = constraints.maxWidth < 360;
 
-    return Scaffold(
-      backgroundColor: AppColors.background,
-      appBar: AppBar(
-        title: const Text(
-          'Complete Profile',
-          style: TextStyle(
-            fontSize: 18, fontWeight: FontWeight.w600, color: AppColors.textDark,
-          ),
-        ),
-        backgroundColor: AppColors.background,
-        elevation: 0,
-        automaticallyImplyLeading: false,
-      ),
-      body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(AppSizes.screenPaddingH),
-          child: Form(
-            key: _formKey,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const SizedBox(height: AppSizes.md),
-                Text(
-                  'Tell us about yourself',
-                  style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                const SizedBox(height: AppSizes.md),
-                Text(
-                  'Please complete your profile to continue. For ${AppConstants.appName}, '
-                  'registration requires you to be at least 20 years old.',
-                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    color: AppColors.textMuted,
-                  ),
-                ),
-                const SizedBox(height: AppSizes.xxxl),
+            if (!wide) {
+              return AnnotatedRegion<SystemUiOverlayStyle>(
+                value: SystemUiOverlayStyle.dark,
+                child: SafeArea(child: _buildFormPane(compact: compact)),
+              );
+            }
 
-                // ── Mobile Number (read-only) ──────────────────────
-                _buildLabel('Mobile Number'),
-                const SizedBox(height: AppSizes.sm),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: AppSizes.md, vertical: 14,
-                  ),
-                  decoration: BoxDecoration(
-                    color: AppColors.surfaceVariant.withValues(alpha: 0.5),
-                    borderRadius: BorderRadius.circular(AppSizes.radiusMd),
-                    border: Border.all(color: AppColors.border),
-                  ),
-                  child: Row(
-                    children: [
-                      const Icon(LucideIcons.smartphone, color: AppColors.textMuted, size: 20),
-                      const SizedBox(width: AppSizes.sm),
-                      Expanded(
-                        child: Text(
-                          userPhone,
-                          style: const TextStyle(
-                            color: AppColors.textDark, fontSize: 15, fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                      ),
-                      const Icon(LucideIcons.checkCircle2, color: AppColors.success, size: 20),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: AppSizes.lg),
-
-                // ── Full Name ──────────────────────────────────────
-                _buildLabel('Full Name'),
-                const SizedBox(height: AppSizes.sm),
-                TextFormField(
-                  controller: _nameCtrl,
-                  decoration: _inputDecoration('Enter your full name'),
-                  validator: (v) => (v == null || v.trim().isEmpty)
-                      ? 'Please enter your full name' : null,
-                ),
-                const SizedBox(height: AppSizes.lg),
-
-                // ── Gender ─────────────────────────────────────────
-                _buildLabel('Gender'),
-                const SizedBox(height: AppSizes.sm),
-                CustomPopupMenuFormField<String>(
-                  initialValue: _gender,
-                  decoration: _inputDecoration('Select gender'),
-                  items: const [
-                    CustomPopupMenuItem(value: 'Female', label: 'Female'),
-                    CustomPopupMenuItem(value: 'Male', label: 'Male'),
-                    CustomPopupMenuItem(value: 'Other', label: 'Other'),
-                  ],
-                  onChanged: (v) => setState(() => _gender = v ?? 'Female'),
-                  validator: (v) => (v == null || v.isEmpty)
-                      ? 'Please select your gender' : null,
-                ),
-                const SizedBox(height: AppSizes.lg),
-
-                // ── Age ────────────────────────────────────────────
-                _buildLabel('Age'),
-                const SizedBox(height: AppSizes.sm),
-                TextFormField(
-                  controller: _ageCtrl,
-                  keyboardType: TextInputType.number,
-                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                  decoration: _inputDecoration('Enter your age (20+)'),
-                  validator: (v) {
-                    if (v == null || v.trim().isEmpty) return 'Please enter your age';
-                    final age = int.tryParse(v.trim());
-                    if (age == null) return 'Invalid age';
-                    if (age < 20) return 'You must be at least 20 years old';
-                    return null;
-                  },
-                ),
-                const SizedBox(height: AppSizes.lg),
-
-                // ── Email Address ──────────────────────────────────
-                _buildLabel('Email Address'),
-                const SizedBox(height: AppSizes.sm),
-                TextFormField(
-                  controller: _emailCtrl,
-                  keyboardType: TextInputType.emailAddress,
-                  // Lock field once verification was sent (until "Change" is tapped)
-                  enabled: !_emailVerificationSent && !_emailVerified,
-                  decoration: _inputDecoration('Enter your valid email id').copyWith(
-                    suffixIcon: _emailVerified
-                        ? const Icon(LucideIcons.checkCircle2, color: AppColors.success)
-                        : null,
-                  ),
-                  validator: (v) {
-                    if (v == null || v.trim().isEmpty) return 'Please enter your email';
-                    if (!RegExp(r'^[\w-\.]+@([\w-]+\.)+[\w-]{2,4}$').hasMatch(v.trim())) {
-                      return 'Please enter a valid email address';
-                    }
-                    return null;
-                  },
-                ),
-                const SizedBox(height: AppSizes.md),
-
-                // ── Email Verification Buttons ─────────────────────
-                if (!_emailVerified) ...[
-                  if (_emailVerificationSent) ...[
-                    // "Check Status" + "Change Email" row
-                    Row(
-                      children: [
-                        Expanded(
-                          child: OutlinedButton.icon(
-                            style: _outlinedStyle(AppColors.primary),
-                            onPressed: _isVerifyingEmail ? null : _checkEmailVerification,
-                            icon: _isVerifyingEmail
-                                ? const SizedBox(
-                                    width: 16, height: 16,
-                                    child: CircularProgressIndicator(strokeWidth: 2),
-                                  )
-                                : const Icon(LucideIcons.refreshCw, size: 18),
-                            label: const Text(
-                              'Check Verification Status',
-                              style: TextStyle(fontWeight: FontWeight.w600),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: AppSizes.sm),
-                        OutlinedButton.icon(
-                          style: _outlinedStyle(AppColors.error),
-                          onPressed: _isVerifyingEmail ? null : _changeEmail,
-                          icon: const Icon(LucideIcons.pencil, size: 16, color: AppColors.error),
-                          label: const Text(
-                            'Change',
-                            style: TextStyle(fontWeight: FontWeight.w600, color: AppColors.error),
-                          ),
-                        ),
-                      ],
+            return AnnotatedRegion<SystemUiOverlayStyle>(
+              value: SystemUiOverlayStyle.light,
+              child: Row(
+                children: [
+                  const Expanded(flex: 5, child: _BrandPanel()),
+                  Expanded(
+                    flex: 6,
+                    child: SafeArea(
+                      left: false,
+                      child: _buildFormPane(compact: false),
                     ),
-                    Padding(
-                      padding: const EdgeInsets.only(top: AppSizes.sm),
-                      child: Text(
-                        'Verification link sent to $_verificationSentForEmail. '
-                        'Check your inbox or spam, then tap "Check Verification Status". '
-                        'Wrong email? Tap "Change".',
-                        style: const TextStyle(color: AppColors.primary, fontSize: 13),
-                      ),
-                    ),
-                  ] else ...[
-                    // "Send Verification Email" button
-                    SizedBox(
-                      width: double.infinity,
-                      child: OutlinedButton.icon(
-                        style: _outlinedStyle(AppColors.primary),
-                        onPressed: _isVerifyingEmail ? null : _sendVerificationEmail,
-                        icon: _isVerifyingEmail
-                            ? const SizedBox(
-                                width: 16, height: 16,
-                                child: CircularProgressIndicator(strokeWidth: 2),
-                              )
-                            : const Icon(LucideIcons.mail, size: 18),
-                        label: const Text(
-                          'Send Verification Email',
-                          style: TextStyle(fontWeight: FontWeight.w600),
-                        ),
-                      ),
-                    ),
-                  ],
+                  ),
                 ],
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
 
-                if (_emailVerified)
-                  Padding(
-                    padding: const EdgeInsets.only(top: AppSizes.sm),
-                    child: Row(
-                      children: [
-                        const Icon(LucideIcons.checkCircle2, color: AppColors.success, size: 16),
-                        const SizedBox(width: 6),
-                        Text(
-                          'Email verified: ${_emailCtrl.text.trim()}',
-                          style: const TextStyle(
-                            color: AppColors.success, fontSize: 13, fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ],
+  /// White, card-free column: heading → field → button → links.
+  Widget _buildFormPane({required bool compact}) {
+    final textTheme = Theme.of(context).textTheme;
+    final hPad = compact ? AppSizes.base : AppSizes.screenPaddingH;
+
+    return LayoutBuilder(
+      builder: (context, constraints) => SingleChildScrollView(
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+        physics: const BouncingScrollPhysics(),
+        padding: EdgeInsets.fromLTRB(hPad, AppSizes.lg, hPad, AppSizes.lg),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            minHeight: (constraints.maxHeight - AppSizes.lg * 2)
+                .clamp(0.0, double.infinity)
+                .toDouble(),
+          ),
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 420),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const Align(
+                    alignment: Alignment.centerLeft,
+                    child: _IconChip(icon: LucideIcons.smartphone),
+                  ),
+                  const SizedBox(height: 24),
+                  Text(
+                    _title,
+                    style: textTheme.headlineMedium?.copyWith(
+                      color: AppColors.textDark,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: -0.6,
                     ),
                   ),
-
-                const SizedBox(height: AppSizes.xxxl),
-
-                // ── Complete Signup ────────────────────────────────
-                CustomButton(
-                  label: 'Complete Signup',
-                  onPressed: _saveProfile,
-                  isLoading: _isLoading,
-                  isDisabled: _isLoading || !_emailVerified,
-                ),
-
-                const SizedBox(height: AppSizes.md),
-
-                // ── Skip Option ────────────────────────────────────
-                TextButton(
-                  onPressed: () {
-                    if (mounted) {
-                      Navigator.pushNamedAndRemoveUntil(
-                        context, AppRoutes.dashboard, (_) => false,
-                      );
-                    }
-                  },
-                  style: TextButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(vertical: 16),
-                  ),
-                  child: const Text(
-                    'Skip / Do later',
-                    style: TextStyle(
+                  const SizedBox(height: 8),
+                  Text(
+                    _subtitle,
+                    style: textTheme.bodyLarge?.copyWith(
                       color: AppColors.textMuted,
-                      fontWeight: FontWeight.w600,
-                      fontSize: 15,
+                      height: 1.4,
                     ),
                   ),
-                ),
-
-                const SizedBox(height: AppSizes.xxxl),
-              ],
+                  const SizedBox(height: 32),
+                  _buildForm(),
+                  const SizedBox(height: 24),
+                  _buildFooter(),
+                ],
+              ),
             ),
           ),
         ),
@@ -451,48 +267,405 @@ class _SignupScreenState extends State<SignupScreen> {
     );
   }
 
-  // ─── Reusable Widget Helpers ──────────────────────────────────────
-
-  Widget _buildLabel(String text) {
-    return Text(
-      text,
-      style: Theme.of(context).textTheme.labelLarge?.copyWith(
-        color: AppColors.textLabel, fontWeight: FontWeight.w600,
+  Widget _buildForm() {
+    return Form(
+      key: _formKey,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          TextFormField(
+            key: const ValueKey('signup-phone'),
+            controller: _phoneCtrl,
+            enabled: !_loading,
+            keyboardType: TextInputType.phone,
+            textInputAction: TextInputAction.done,
+            autofillHints: const [AutofillHints.telephoneNumberNational],
+            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+            maxLength: 10,
+            style: _fieldTextStyle,
+            decoration: _phoneDecoration,
+            validator: _validatePhone,
+            onFieldSubmitted: (_) => _sendOtp(),
+          ),
+          AnimatedSize(
+            duration: const Duration(milliseconds: 200),
+            curve: Curves.easeOut,
+            child: _error == null
+                ? const SizedBox(width: double.infinity)
+                : Padding(
+                    padding: const EdgeInsets.only(top: 16),
+                    child: _ErrorMessage(message: _error!),
+                  ),
+          ),
+          const SizedBox(height: 28),
+          _PrimaryButton(
+            label: 'Send OTP',
+            loadingLabel: 'Sending OTP',
+            loading: _loading,
+            onPressed: _loading ? null : _sendOtp,
+          ),
+        ],
       ),
     );
   }
 
-  InputDecoration _inputDecoration(String hint) {
-    return InputDecoration(
-      hintText: hint,
-      filled: true,
-      fillColor: AppColors.surface,
-      contentPadding: const EdgeInsets.symmetric(horizontal: AppSizes.md, vertical: 14),
-      border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(AppSizes.radiusMd),
-        borderSide: const BorderSide(color: AppColors.border),
-      ),
-      enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(AppSizes.radiusMd),
-        borderSide: const BorderSide(color: AppColors.border),
-      ),
-      focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(AppSizes.radiusMd),
-        borderSide: const BorderSide(color: AppColors.primary, width: 2),
-      ),
-      errorBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(AppSizes.radiusMd),
-        borderSide: const BorderSide(color: AppColors.error),
-      ),
+  Widget _buildFooter() {
+    final mutedLink = TextButton.styleFrom(
+      minimumSize: const Size(0, 44),
+      foregroundColor: AppColors.textMuted,
+      textStyle: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
+    );
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Wrap(
+          alignment: WrapAlignment.center,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            const Text(
+              'Already have an account?',
+              style: TextStyle(color: AppColors.textMuted, fontSize: 14),
+            ),
+            TextButton.icon(
+              onPressed: _loading ? null : _returnToLogin,
+              icon: const Icon(LucideIcons.mail, size: 16),
+              label: const Text('Login with email'),
+              style: TextButton.styleFrom(
+                minimumSize: const Size(0, 44),
+                foregroundColor: _deepIndigo,
+                textStyle:
+                    const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        const Divider(color: AppColors.borderLight, height: 1),
+        const SizedBox(height: 8),
+        Wrap(
+          alignment: WrapAlignment.center,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 4,
+          children: [
+            TextButton.icon(
+              onPressed: _loading
+                  ? null
+                  : () => Navigator.of(context)
+                      .pushReplacementNamed(AppRoutes.publicJobs),
+              icon: const Icon(LucideIcons.briefcase, size: 16),
+              label: const Text('Job Portal'),
+              style: mutedLink,
+            ),
+            TextButton.icon(
+              onPressed: _loading
+                  ? null
+                  : () => Navigator.pushNamed(context, AppRoutes.adminLogin),
+              icon: const Icon(LucideIcons.shieldCheck, size: 16),
+              label: const Text('Admin Login'),
+              style: mutedLink,
+            ),
+          ],
+        ),
+        const DeveloperCredit(),
+      ],
     );
   }
 
-  ButtonStyle _outlinedStyle(Color color) {
-    return OutlinedButton.styleFrom(
-      padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 12),
-      side: BorderSide(color: color.withValues(alpha: 0.6)),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(AppSizes.radiusMd),
+  // ─── Field styling ────────────────────────────────────────────────────────
+
+  static const TextStyle _fieldTextStyle = TextStyle(
+    fontSize: 15,
+    fontWeight: FontWeight.w600,
+    color: AppColors.textDark,
+  );
+
+  static OutlineInputBorder _border(Color color, [double width = 1]) =>
+      OutlineInputBorder(
+        borderRadius: BorderRadius.circular(AppSizes.radiusLg),
+        borderSide: BorderSide(color: color, width: width),
+      );
+
+  static final InputDecoration _phoneDecoration = InputDecoration(
+    labelText: 'Mobile number',
+    labelStyle: const TextStyle(
+      color: AppColors.textLabel,
+      fontSize: 14,
+      fontWeight: FontWeight.w500,
+    ),
+    floatingLabelStyle: const TextStyle(
+      color: _deepIndigo,
+      fontSize: 13,
+      fontWeight: FontWeight.w700,
+    ),
+    prefixIcon: const Padding(
+      padding: EdgeInsets.only(left: 14, right: 10),
+      child: Icon(LucideIcons.phone, size: 19, color: _headerIndigo),
+    ),
+    prefixIconConstraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+    prefixText: '+91 ',
+    prefixStyle: _fieldTextStyle,
+    counterText: '',
+    filled: true,
+    fillColor: _lavender.withValues(alpha: 0.08),
+    contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 18),
+    errorMaxLines: 3,
+    border: _border(Colors.transparent),
+    enabledBorder: _border(Colors.transparent),
+    disabledBorder: _border(Colors.transparent),
+    focusedBorder: _border(_deepIndigo, 1.6),
+    errorBorder: _border(AppColors.error),
+    focusedErrorBorder: _border(AppColors.error, 1.6),
+  );
+}
+
+// ─── Presentational widgets ───────────────────────────────────────────────────
+
+/// Small lavender-tinted icon square above the title (mobile and wide).
+class _IconChip extends StatelessWidget {
+  const _IconChip({required this.icon});
+
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) {
+    return ExcludeSemantics(
+      child: Container(
+        width: 56,
+        height: 56,
+        decoration: BoxDecoration(
+          color: _lavender.withValues(alpha: 0.16),
+          borderRadius: BorderRadius.circular(16),
+        ),
+        child: Icon(icon, size: 26, color: _deepIndigo),
+      ),
+    );
+  }
+}
+
+/// Full-height indigo panel with the logo, shown beside the form on wide
+/// screens only. The logo is hidden entirely if it fails to load.
+class _BrandPanel extends StatelessWidget {
+  const _BrandPanel();
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+
+    return DecoratedBox(
+      decoration: const BoxDecoration(gradient: _indigoGradient),
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          const Positioned(
+            top: -100,
+            right: -80,
+            child: _SoftCircle(size: 280, alpha: 0.08),
+          ),
+          const Positioned(
+            bottom: -120,
+            left: -60,
+            child: _SoftCircle(size: 300, alpha: 0.06),
+          ),
+          SafeArea(
+            right: false,
+            child: Padding(
+              padding: const EdgeInsets.all(AppSizes.xxl),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Image.asset(
+                    _logoAsset,
+                    width: 180,
+                    height: 180,
+                    fit: BoxFit.contain,
+                    semanticLabel: 'Sherize',
+                    errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+                  ),
+                  const SizedBox(height: AppSizes.lg),
+                  Text(
+                    'Join Sherize',
+                    style: textTheme.headlineMedium?.copyWith(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: -0.6,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    'Verify your mobile number to get started.',
+                    style: textTheme.bodyLarge?.copyWith(
+                      color: Colors.white.withValues(alpha: 0.84),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SoftCircle extends StatelessWidget {
+  const _SoftCircle({required this.size, required this.alpha});
+
+  final double size;
+  final double alpha;
+
+  @override
+  Widget build(BuildContext context) {
+    return IgnorePointer(
+      child: Container(
+        width: size,
+        height: size,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: Colors.white.withValues(alpha: alpha),
+        ),
+      ),
+    );
+  }
+}
+
+class _ErrorMessage extends StatelessWidget {
+  const _ErrorMessage({required this.message});
+
+  final String message;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      liveRegion: true,
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+        decoration: BoxDecoration(
+          color: AppColors.error.withValues(alpha: 0.06),
+          border: const Border(
+            left: BorderSide(color: AppColors.error, width: 3),
+          ),
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Padding(
+              padding: EdgeInsets.only(top: 1),
+              child: Icon(
+                LucideIcons.alertCircle,
+                size: 18,
+                color: AppColors.errorDark,
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                message,
+                style: const TextStyle(
+                  color: AppColors.errorDark,
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w500,
+                  height: 1.35,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _PrimaryButton extends StatelessWidget {
+  const _PrimaryButton({
+    required this.label,
+    required this.loadingLabel,
+    required this.loading,
+    required this.onPressed,
+  });
+
+  final String label;
+  final String loadingLabel;
+  final bool loading;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final alpha = loading ? 0.6 : 1.0;
+    final radius = BorderRadius.circular(AppSizes.radiusLg);
+
+    return Semantics(
+      button: true,
+      enabled: onPressed != null,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 200),
+        height: AppSizes.buttonHeightLg,
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            colors: [
+              _deepIndigo.withValues(alpha: alpha),
+              _blueViolet.withValues(alpha: alpha),
+              _violet.withValues(alpha: alpha),
+            ],
+          ),
+          borderRadius: radius,
+          boxShadow: loading
+              ? const []
+              : [
+                  BoxShadow(
+                    color: _deepIndigo.withValues(alpha: 0.25),
+                    blurRadius: 16,
+                    offset: const Offset(0, 6),
+                  ),
+                ],
+        ),
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            onTap: onPressed,
+            borderRadius: radius,
+            splashColor: Colors.white.withValues(alpha: 0.12),
+            highlightColor: Colors.white.withValues(alpha: 0.06),
+            child: Center(
+              child: AnimatedSwitcher(
+                duration: const Duration(milliseconds: 180),
+                child: loading
+                    ? SizedBox(
+                        key: const ValueKey('loading'),
+                        width: 22,
+                        height: 22,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                          semanticsLabel: loadingLabel,
+                        ),
+                      )
+                    : Row(
+                        key: const ValueKey('label'),
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            label,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 16,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: 0.2,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          const Icon(
+                            Icons.arrow_forward_rounded,
+                            color: Colors.white,
+                            size: 20,
+                          ),
+                        ],
+                      ),
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }

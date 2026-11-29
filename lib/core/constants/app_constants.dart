@@ -28,7 +28,6 @@ class AppConstants {
   // Employee ID login: hired workers sign in with an Employee ID issued by the
   // super admin, mapped to an internal Firebase Auth email `<id>@<domain>`.
   // Must match EMPLOYEE_LOGIN_DOMAIN in functions/auth/hireWorker.js.
-  static const String employeeLoginDomain = 'sherize.app';
 
   // Play Store listing.
   static const String androidPackageId = 'in.sherize.app';

@@ -13,8 +13,8 @@ import '../../services/verification_service.dart';
 /// first-time users). Reads Firestore verification flags and routes:
 ///
 ///   ┌──────────────────────────────────────────────────────────┐
-///   │  emailVerified == true  →  /dashboard  (returning user)  │
-///   │  emailVerified == false →  /email      (new user flow)   │
+///   │  email verified + setup complete → /dashboard           │
+///   │  otherwise                       → /email               │
 ///   └──────────────────────────────────────────────────────────┘
 class VerifyGateScreen extends StatefulWidget {
   const VerifyGateScreen({Key? key}) : super(key: key);
@@ -70,7 +70,7 @@ class _VerifyGateScreenState extends State<VerifyGateScreen> {
 
       if (!mounted) return;
 
-      if (status.emailVerified) {
+      if (status.emailVerified && status.accountSetupComplete) {
         // ── Returning verified user ───────────────────────────
         Navigator.pushNamedAndRemoveUntil(
           context,

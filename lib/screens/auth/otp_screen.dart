@@ -9,19 +9,26 @@ import '../../core/theme/app_decorations.dart';
 import '../../core/utils/snackbar_utils.dart';
 import '../../routes.dart';
 import '../../services/auth_service.dart';
+import '../../services/verification_service.dart';
 import '../../widgets/custom_button.dart';
  
-/// OTP verification screen with 6-digit input, countdown timer,
-/// resend functionality, and navigation to Dashboard on success.
+/// Shared phone and email OTP screen with 6-digit input, countdown timer,
+/// resend functionality, and mode-specific success navigation.
 class OtpScreen extends StatefulWidget {
   const OtpScreen({
     Key? key,
     this.phone,
+    this.email,
+    this.fullName,
+    this.password,
     this.verificationId,
     this.embedded = false,
   }) : super(key: key);
  
   final String? phone;
+  final String? email;
+  final String? fullName;
+  final String? password;
   final String? verificationId;
   final bool embedded;
  
@@ -30,6 +37,7 @@ class OtpScreen extends StatefulWidget {
 }
  
 class _OtpScreenState extends State<OtpScreen> {
+  final VerificationService _verificationService = VerificationService();
   // ─── Controllers & Focus Nodes ──────────────────────────────
   final List<TextEditingController> _controllers =
       List.generate(AppConstants.otpLength, (_) => TextEditingController());
@@ -46,6 +54,7 @@ class _OtpScreenState extends State<OtpScreen> {
   Timer? _resendTimer;
   int _resendSeconds = 30;
   bool get _canResend => _resendSeconds == 0;
+  bool get _isEmailVerification => widget.email?.isNotEmpty == true;
  
   @override
   void initState() {
@@ -58,7 +67,7 @@ class _OtpScreenState extends State<OtpScreen> {
   }
  
   void _startResendTimer() {
-    _resendSeconds = 30;
+    _resendSeconds = _isEmailVerification ? 60 : 30;
     _resendTimer?.cancel();
     _resendTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
       if (!mounted) {
@@ -135,6 +144,15 @@ class _OtpScreenState extends State<OtpScreen> {
           _errorText = 'Please enter all ${AppConstants.otpLength} digits');
       return;
     }
+
+    if (_isEmailVerification &&
+        ((widget.fullName?.trim().isEmpty ?? true) ||
+            (widget.password?.isEmpty ?? true))) {
+      setState(() {
+        _errorText = 'Setup details expired. Go back and enter them again.';
+      });
+      return;
+    }
  
     setState(() {
       _isLoading = true;
@@ -146,11 +164,21 @@ class _OtpScreenState extends State<OtpScreen> {
     final verificationId =
       _verificationId ?? widget.verificationId ?? args?['verificationId'] as String?;
  
-    final authService = Provider.of<AuthService>(context, listen: false);
-    final errorMsg = await authService.verifyOtp(
-      smsCode: _otpValue,
-      verificationId: verificationId,
-    );
+    final String? errorMsg;
+    if (_isEmailVerification) {
+      errorMsg = await _verificationService.verifyEmailOtp(
+        _otpValue,
+        widget.email!,
+        fullName: widget.fullName!,
+        password: widget.password!,
+      );
+    } else {
+      final authService = Provider.of<AuthService>(context, listen: false);
+      errorMsg = await authService.verifyOtp(
+        smsCode: _otpValue,
+        verificationId: verificationId,
+      );
+    }
  
     if (!mounted) return;
     setState(() => _isLoading = false);
@@ -159,18 +187,47 @@ class _OtpScreenState extends State<OtpScreen> {
       _onVerified();
     } else {
       setState(() => _errorText = errorMsg);
+      if (_isEmailVerification) _clearOtp();
     }
   }
  
   void _onVerified() {
     if (!mounted || _navigating) return;
     _navigating = true;
-    Navigator.pushNamedAndRemoveUntil(context, AppRoutes.verifyGate, (_) => false);
+    Navigator.pushNamedAndRemoveUntil(
+      context,
+      _isEmailVerification ? AppRoutes.dashboard : AppRoutes.verifyGate,
+      (_) => false,
+    );
   }
  
   // ─── Resend OTP ─────────────────────────────────────────────
   Future<void> _onResend() async {
     if (!_canResend || _isLoading || _isResending) return;
+    if (_isEmailVerification) {
+      setState(() {
+        _isResending = true;
+        _errorText = null;
+      });
+      _clearOtp();
+
+      final error = await context
+          .read<AuthService>()
+          .sendEmailVerification(widget.email!);
+      if (!mounted) return;
+
+      setState(() => _isResending = false);
+      if (error == null) {
+        _startResendTimer();
+        SnackBarUtils.showSuccess(
+          'A new verification code was sent to ${widget.email}.',
+        );
+      } else {
+        setState(() => _errorText = error);
+      }
+      return;
+    }
+
     final args =
         ModalRoute.of(context)?.settings.arguments as Map<String, dynamic>?;
     final phone = widget.phone ?? args?['phone'] as String?;
@@ -224,14 +281,32 @@ class _OtpScreenState extends State<OtpScreen> {
     }
     super.dispose();
   }
+
+  void _handleBack() {
+    if (widget.embedded) {
+      Navigator.of(context).pop();
+    } else if (_isEmailVerification) {
+      Navigator.pushReplacementNamed(
+        context,
+        AppRoutes.email,
+        arguments: {'email': widget.email},
+      );
+    } else {
+      Navigator.pushNamedAndRemoveUntil(
+        context,
+        AppRoutes.login,
+        (_) => false,
+      );
+    }
+  }
  
   // ─── Build ──────────────────────────────────────────────────
   @override
   Widget build(BuildContext context) {
-    // Read phone from route arguments (passed from LoginScreen)
     final args =
         ModalRoute.of(context)?.settings.arguments as Map<String, dynamic>?;
-    final phone = widget.phone ??
+    final destination = widget.email ??
+        widget.phone ??
         args?['phone'] as String? ??
         '${AppConstants.countryCode} XXXXX XXXXX';
  
@@ -239,11 +314,7 @@ class _OtpScreenState extends State<OtpScreen> {
       canPop: widget.embedded,
       onPopInvokedWithResult: (didPop, result) async {
         if (didPop) return;
-        if (widget.embedded) {
-          Navigator.of(context).pop();
-          return;
-        }
-        Navigator.pushNamedAndRemoveUntil(context, AppRoutes.login, (_) => false);
+        _handleBack();
       },
       child: Scaffold(
         backgroundColor: widget.embedded ? Colors.white : AppColors.background,
@@ -266,14 +337,11 @@ class _OtpScreenState extends State<OtpScreen> {
                 color: AppColors.textDark,
               ),
             ),
-            onPressed: widget.embedded
-                ? () => Navigator.of(context).pop()
-                : () => Navigator.pushNamedAndRemoveUntil(
-                    context, AppRoutes.login, (_) => false),
+            onPressed: _handleBack,
           ),
-          title: const Text(
-            'Verify OTP',
-            style: TextStyle(
+          title: Text(
+            _isEmailVerification ? 'Verify Email' : 'Verify OTP',
+            style: const TextStyle(
               fontSize: 17,
               fontWeight: FontWeight.w700,
               color: AppColors.textDark,
@@ -374,7 +442,7 @@ class _OtpScreenState extends State<OtpScreen> {
                                 text:
                                     'We\'ve sent a ${AppConstants.otpLength}-digit code to\n'),
                             TextSpan(
-                              text: phone,
+                              text: destination,
                               style: const TextStyle(
                                 color: AppColors.textDark,
                                 fontWeight: FontWeight.w700,

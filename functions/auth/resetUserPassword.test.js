@@ -42,7 +42,7 @@ describe("resetUserPassword", () => {
         mockUpdateUser.mockResolvedValue(undefined);
     });
 
-    test("synchronizes a worker's Auth email with their Employee ID", async () => {
+    test("keeps a worker's canonical email when resetting the password", async () => {
         mockValidateActiveManager.mockResolvedValue({ isPlatformAdmin: false });
         mockTargetGet.mockResolvedValue({
             exists: true,
@@ -61,13 +61,8 @@ describe("resetUserPassword", () => {
 
         expect(mockUpdateUser).toHaveBeenCalledWith("worker-uid", {
             password: "NewPassword7!",
-            email: "shr-4049@sherize.app",
-            emailVerified: true,
         });
-        expect(mockTargetSet).toHaveBeenCalledWith({
-            email: "shr-4049@sherize.app",
-            loginEmail: "shr-4049@sherize.app",
-        }, { merge: true });
+        expect(mockTargetSet).not.toHaveBeenCalled();
     });
 
     test.each([

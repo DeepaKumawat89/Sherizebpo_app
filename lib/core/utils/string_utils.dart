@@ -44,12 +44,6 @@ class StringUtils {
     return cleaned;
   }
 
-  /// Generates a worker ID with the format SHR-XXXX.
-  static String generateWorkerId() {
-    final random = Random();
-    return 'SHR-${1000 + random.nextInt(9000)}';
-  }
-
   /// Generates a friendly task code with the format TSK-XXXX shown in the UI
   /// instead of the raw Firestore document ID. Mirrors the campaign CMP-XXXX
   /// and payment PAY-XXXX codes. Callers dedup against existing tasks (see

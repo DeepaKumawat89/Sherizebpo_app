@@ -58,7 +58,12 @@ class VerificationService {
   /// Calls the [verifyEmailOtp] Cloud Function which validates the OTP.
   ///
   /// Returns null on success, or an error string.
-  Future<String?> verifyEmailOtp(String otp, String email) async {
+  Future<String?> verifyEmailOtp(
+    String otp,
+    String email, {
+    required String fullName,
+    required String password,
+  }) async {
     final user = _auth.currentUser;
     if (user == null) return 'Not authenticated.';
 
@@ -79,7 +84,12 @@ class VerificationService {
               ...{'Authorization': 'Bearer $idToken'},
             },
             body: jsonEncode({
-              'data': {'otp': otp, 'email': email}
+              'data': {
+                'otp': otp,
+                'email': email,
+                'fullName': fullName,
+                'password': password,
+              }
             }),
           )
           .timeout(const Duration(seconds: 15));

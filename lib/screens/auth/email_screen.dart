@@ -16,12 +16,20 @@ class EmailScreen extends StatefulWidget {
 }
  
 class _EmailScreenState extends State<EmailScreen> {
+  final _nameController = TextEditingController();
+  final _passwordController = TextEditingController();
+  final _confirmPasswordController = TextEditingController();
   final _emailController = TextEditingController();
   final _formKey = GlobalKey<FormState>();
   bool _isLoading = false;
+  bool _obscurePassword = true;
+  bool _obscureConfirmation = true;
  
   @override
   void dispose() {
+    _nameController.dispose();
+    _passwordController.dispose();
+    _confirmPasswordController.dispose();
     _emailController.dispose();
     super.dispose();
   }
@@ -41,6 +49,8 @@ class _EmailScreenState extends State<EmailScreen> {
     if (!_formKey.currentState!.validate()) return;
  
     setState(() => _isLoading = true);
+    final fullName = _nameController.text.trim();
+    final password = _passwordController.text;
     final email = _emailController.text.trim();
  
     final authService = context.read<AuthService>();
@@ -48,7 +58,15 @@ class _EmailScreenState extends State<EmailScreen> {
  
     if (error == null) {
       if (!mounted) return;
-      Navigator.pushReplacementNamed(context, AppRoutes.emailVerify, arguments: {'email': email});
+      Navigator.pushReplacementNamed(
+        context,
+        AppRoutes.otp,
+        arguments: {
+          'email': email,
+          'fullName': fullName,
+          'password': password,
+        },
+      );
     } else {
       _showSnackBar(error, AppColors.error);
       
@@ -63,6 +81,58 @@ class _EmailScreenState extends State<EmailScreen> {
     if (mounted) {
       setState(() => _isLoading = false);
     }
+  }
+
+  InputDecoration _fieldDecoration({
+    required String hintText,
+    required IconData icon,
+    Widget? suffixIcon,
+  }) {
+    return InputDecoration(
+      hintText: hintText,
+      hintStyle: const TextStyle(
+        color: AppColors.textPlaceholder,
+        fontWeight: FontWeight.w400,
+      ),
+      filled: true,
+      fillColor: AppColors.surfaceElevated,
+      prefixIcon: Icon(icon, size: 19, color: AppColors.primary),
+      suffixIcon: suffixIcon,
+      contentPadding: const EdgeInsets.symmetric(
+        horizontal: AppSizes.md,
+        vertical: 17,
+      ),
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(AppSizes.radiusLg),
+        borderSide: const BorderSide(color: AppColors.border),
+      ),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(AppSizes.radiusLg),
+        borderSide: const BorderSide(color: AppColors.border),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(AppSizes.radiusLg),
+        borderSide: const BorderSide(color: AppColors.primary, width: 2),
+      ),
+      errorBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(AppSizes.radiusLg),
+        borderSide: const BorderSide(color: AppColors.error),
+      ),
+      focusedErrorBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(AppSizes.radiusLg),
+        borderSide: const BorderSide(color: AppColors.error, width: 2),
+      ),
+    );
+  }
+
+  Widget _fieldLabel(String label) {
+    return Text(
+      label,
+      style: Theme.of(context).textTheme.labelLarge?.copyWith(
+            color: AppColors.textLabel,
+            fontWeight: FontWeight.w700,
+          ),
+    );
   }
  
   @override
@@ -160,7 +230,7 @@ class _EmailScreenState extends State<EmailScreen> {
                           ),
                           const SizedBox(height: AppSizes.lg),
                           Text(
-                            'Enter Email',
+                            'Complete your profile',
                             style: Theme.of(context)
                                 .textTheme
                                 .headlineMedium
@@ -171,7 +241,7 @@ class _EmailScreenState extends State<EmailScreen> {
                           ),
                           const SizedBox(height: AppSizes.sm),
                           Text(
-                            'Please provide your email address for account recovery and important updates.',
+                            'Set up your employee account and verify your email address.',
                             style:
                                 Theme.of(context).textTheme.bodyMedium?.copyWith(
                                       color: AppColors.textMuted,
@@ -198,77 +268,146 @@ class _EmailScreenState extends State<EmailScreen> {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
-                                Text(
-                                  'Email Address',
-                                  style: Theme.of(context)
-                                      .textTheme
-                                      .labelLarge
-                                      ?.copyWith(
-                                        color: AppColors.textLabel,
-                                        fontWeight: FontWeight.w700,
-                                      ),
-                                ),
+                                _fieldLabel('Full Name'),
                                 const SizedBox(height: AppSizes.sm),
                                 TextFormField(
-                                  controller: _emailController,
-                                  keyboardType: TextInputType.emailAddress,
+                                  controller: _nameController,
+                                  textCapitalization: TextCapitalization.words,
+                                  textInputAction: TextInputAction.next,
+                                  autofillHints: const [AutofillHints.name],
                                   style: const TextStyle(
                                     fontSize: 15,
                                     fontWeight: FontWeight.w600,
                                     color: AppColors.textDark,
                                   ),
-                                  decoration: InputDecoration(
+                                  decoration: _fieldDecoration(
+                                    hintText: 'Enter your full name',
+                                    icon: LucideIcons.user,
+                                  ),
+                                  validator: (value) {
+                                    if (value == null || value.trim().isEmpty) {
+                                      return 'Please enter your full name';
+                                    }
+                                    if (value.trim().length < 2) {
+                                      return 'Please enter a valid full name';
+                                    }
+                                    return null;
+                                  },
+                                ),
+                                const SizedBox(height: AppSizes.lg),
+                                _fieldLabel('Set Password'),
+                                const SizedBox(height: AppSizes.sm),
+                                TextFormField(
+                                  controller: _passwordController,
+                                  obscureText: _obscurePassword,
+                                  textInputAction: TextInputAction.next,
+                                  autofillHints: const [AutofillHints.newPassword],
+                                  style: const TextStyle(
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w600,
+                                    color: AppColors.textDark,
+                                  ),
+                                  decoration: _fieldDecoration(
+                                    hintText: 'Minimum 6 characters',
+                                    icon: LucideIcons.lock,
+                                    suffixIcon: IconButton(
+                                      tooltip: _obscurePassword
+                                          ? 'Show password'
+                                          : 'Hide password',
+                                      onPressed: () => setState(() {
+                                        _obscurePassword = !_obscurePassword;
+                                      }),
+                                      icon: Icon(
+                                        _obscurePassword
+                                            ? LucideIcons.eye
+                                            : LucideIcons.eyeOff,
+                                        size: 19,
+                                        color: AppColors.textMuted,
+                                      ),
+                                    ),
+                                  ),
+                                  validator: (value) {
+                                    if (value == null || value.isEmpty) {
+                                      return 'Please set a password';
+                                    }
+                                    if (value.length < 6) {
+                                      return 'Password must be at least 6 characters';
+                                    }
+                                    return null;
+                                  },
+                                ),
+                                const SizedBox(height: AppSizes.lg),
+                                _fieldLabel('Confirm Password'),
+                                const SizedBox(height: AppSizes.sm),
+                                TextFormField(
+                                  controller: _confirmPasswordController,
+                                  obscureText: _obscureConfirmation,
+                                  textInputAction: TextInputAction.next,
+                                  autofillHints: const [AutofillHints.newPassword],
+                                  style: const TextStyle(
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w600,
+                                    color: AppColors.textDark,
+                                  ),
+                                  decoration: _fieldDecoration(
+                                    hintText: 'Re-enter your password',
+                                    icon: LucideIcons.lock,
+                                    suffixIcon: IconButton(
+                                      tooltip: _obscureConfirmation
+                                          ? 'Show password confirmation'
+                                          : 'Hide password confirmation',
+                                      onPressed: () => setState(() {
+                                        _obscureConfirmation =
+                                            !_obscureConfirmation;
+                                      }),
+                                      icon: Icon(
+                                        _obscureConfirmation
+                                            ? LucideIcons.eye
+                                            : LucideIcons.eyeOff,
+                                        size: 19,
+                                        color: AppColors.textMuted,
+                                      ),
+                                    ),
+                                  ),
+                                  validator: (value) {
+                                    if (value == null || value.isEmpty) {
+                                      return 'Please confirm your password';
+                                    }
+                                    if (value != _passwordController.text) {
+                                      return 'Passwords do not match';
+                                    }
+                                    return null;
+                                  },
+                                ),
+                                const SizedBox(height: AppSizes.lg),
+                                _fieldLabel('Email Address'),
+                                const SizedBox(height: AppSizes.sm),
+                                TextFormField(
+                                  controller: _emailController,
+                                  keyboardType: TextInputType.emailAddress,
+                                  textInputAction: TextInputAction.done,
+                                  autofillHints: const [AutofillHints.email],
+                                  style: const TextStyle(
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w600,
+                                    color: AppColors.textDark,
+                                  ),
+                                  decoration: _fieldDecoration(
                                     hintText: 'e.g. name@example.com',
-                                    hintStyle: const TextStyle(
-                                      color: AppColors.textPlaceholder,
-                                      fontWeight: FontWeight.w400,
-                                    ),
-                                    filled: true,
-                                    fillColor: AppColors.surfaceElevated,
-                                    prefixIcon: const Icon(LucideIcons.mail,
-                                        size: 19, color: AppColors.primary),
-                                    contentPadding: const EdgeInsets.symmetric(
-                                        horizontal: AppSizes.md, vertical: 17),
-                                    border: OutlineInputBorder(
-                                      borderRadius: BorderRadius.circular(
-                                          AppSizes.radiusLg),
-                                      borderSide: const BorderSide(
-                                          color: AppColors.border),
-                                    ),
-                                    enabledBorder: OutlineInputBorder(
-                                      borderRadius: BorderRadius.circular(
-                                          AppSizes.radiusLg),
-                                      borderSide: const BorderSide(
-                                          color: AppColors.border),
-                                    ),
-                                    focusedBorder: OutlineInputBorder(
-                                      borderRadius: BorderRadius.circular(
-                                          AppSizes.radiusLg),
-                                      borderSide: const BorderSide(
-                                          color: AppColors.primary, width: 2),
-                                    ),
-                                    errorBorder: OutlineInputBorder(
-                                      borderRadius: BorderRadius.circular(
-                                          AppSizes.radiusLg),
-                                      borderSide: const BorderSide(
-                                          color: AppColors.error),
-                                    ),
-                                    focusedErrorBorder: OutlineInputBorder(
-                                      borderRadius: BorderRadius.circular(
-                                          AppSizes.radiusLg),
-                                      borderSide: const BorderSide(
-                                          color: AppColors.error, width: 2),
-                                    ),
+                                    icon: LucideIcons.mail,
                                   ),
                                   validator: (value) {
                                     if (value == null || value.trim().isEmpty) {
                                       return 'Please enter your email address';
                                     }
-                                    if (!RegExp(r'^[\w-\.]+@([\w-]+\.)+[\w-]{2,4}$').hasMatch(value.trim())) {
+                                    if (!RegExp(
+                                      r'^[\w-\.]+@([\w-]+\.)+[\w-]{2,4}$',
+                                    ).hasMatch(value.trim())) {
                                       return 'Please enter a valid email address';
                                     }
                                     return null;
                                   },
+                                  onFieldSubmitted: (_) => _sendVerification(),
                                 ),
                               ],
                             ),
@@ -276,7 +415,7 @@ class _EmailScreenState extends State<EmailScreen> {
                           const Spacer(),
                           const SizedBox(height: AppSizes.xl),
                           CustomButton(
-                            label: 'Send Verification Link',
+                            label: 'Send Verification Code',
                             onPressed: _sendVerification,
                             isLoading: _isLoading,
                             isDisabled: _isLoading,

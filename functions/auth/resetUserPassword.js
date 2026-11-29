@@ -10,7 +10,6 @@
 
 const functions = require("firebase-functions/v1");
 const admin = require("firebase-admin");
-const { employeeIdCandidates, idToEmail } = require("../utils/employeeId");
 const { validateActiveManager } = require("../utils/teamLeaderAccess");
 
 exports.resetUserPassword = functions.https.onCall(async (data, context) => {
@@ -43,23 +42,10 @@ exports.resetUserPassword = functions.https.onCall(async (data, context) => {
     }
 
     // ── Set the new password ─────────────────────────────────────
-    const authUpdate = { password: newPassword };
-    let loginEmail;
-    if (target.exists && String(targetData.role || "").toLowerCase() === "worker") {
-        const employeeId = employeeIdCandidates(targetData.employeeId || targetData.workerId)[0];
-        if (!employeeId) {
-            throw new functions.https.HttpsError("failed-precondition", "This worker has no valid Employee ID.");
-        }
-        loginEmail = idToEmail(employeeId);
-        authUpdate.email = loginEmail;
-        authUpdate.emailVerified = true;
-    }
-
     try {
-        await admin.auth().updateUser(uid, authUpdate);
-        if (loginEmail) {
-            await targetRef.set({ email: loginEmail, loginEmail }, { merge: true });
-        }
+        // Keep the canonical verified email unchanged. Employee ID login
+        // privately resolves this same UID and validates this Auth password.
+        await admin.auth().updateUser(uid, { password: newPassword });
     } catch (err) {
         if (err.code === "auth/user-not-found") {
             throw new functions.https.HttpsError("not-found", "No account found for this user.");

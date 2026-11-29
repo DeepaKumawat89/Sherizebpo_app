@@ -8,7 +8,6 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../core/constants/constants.dart';
-import '../core/utils/string_utils.dart';
 import 'notification_service.dart';
 
 /// Manages authentication state and the user session.
@@ -164,9 +163,9 @@ class AuthService extends ChangeNotifier {
     }
   }
 
-  /// Worker/employee email + password sign-in. Hired workers receive an email
-  /// and password from the super admin and sign in with them. Returns null on
-  /// success, or a human-readable error message.
+  /// Worker/employee email + password sign-in for setup-created and
+  /// administrator-created accounts. Returns null on success, or a
+  /// human-readable error message.
   Future<String?> loginWithEmailPassword(String email, String password) async {
     _isLoading = true;
     notifyListeners();
@@ -177,33 +176,7 @@ class AuthService extends ChangeNotifier {
             password: password,
           )
           .timeout(const Duration(seconds: 15));
-      final user = cred.user;
-      if (user == null) {
-        _isLoading = false;
-        notifyListeners();
-        return 'Authentication failed. Please try again.';
-      }
-      final snap = await FirebaseFirestore.instance
-          .collection('users')
-          .doc(user.uid)
-          .get()
-          .timeout(const Duration(seconds: 12));
-      final data = snap.data();
-      _workerId = data?['workerId'];
-      _role = data?['role']?.toString().toLowerCase() ?? 'worker';
-
-      final token =
-          await user.getIdToken(true).timeout(const Duration(seconds: 12));
-      if (token != null) {
-        final prefs = await SharedPreferences.getInstance();
-        await prefs.setBool(AppConstants.onboardingKey, true);
-        _token = token;
-        _onboardingComplete = true;
-      }
-      await NotificationService().updateToken();
-      _isLoading = false;
-      notifyListeners();
-      return null; // success
+      return await _completeEmployeePasswordSignIn(cred.user);
     } on FirebaseAuthException catch (e) {
       _isLoading = false;
       notifyListeners();
@@ -233,35 +206,85 @@ class AuthService extends ChangeNotifier {
     }
   }
 
+  Future<String?> _completeEmployeePasswordSignIn(User? user) async {
+      if (user == null) {
+        _isLoading = false;
+        notifyListeners();
+        return 'Authentication failed. Please try again.';
+      }
+      final snap = await FirebaseFirestore.instance
+          .collection('users')
+          .doc(user.uid)
+          .get()
+          .timeout(const Duration(seconds: 12));
+      final data = snap.data();
+      _workerId = data?['workerId'];
+      _role = data?['role']?.toString().toLowerCase() ?? 'worker';
+
+      final token =
+          await user.getIdToken(true).timeout(const Duration(seconds: 12));
+      if (token != null) {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setBool(AppConstants.onboardingKey, true);
+        _token = token;
+        _onboardingComplete = true;
+      }
+      await NotificationService().updateToken();
+      _isLoading = false;
+      notifyListeners();
+      return null; // success
+  }
+
   Future<String?> loginWithEmployeeId(
       String employeeId, String password) async {
+    _isLoading = true;
+    notifyListeners();
     try {
       final result = await FirebaseFunctions.instance
           .httpsCallable('resolveEmployeeLogin')
-          .call({'employeeId': employeeId.trim()})
-          .timeout(const Duration(seconds: 15));
-      final loginEmail = result.data?['loginEmail']?.toString() ?? '';
-      if (!loginEmail.endsWith('@${AppConstants.employeeLoginDomain}')) {
+          .call({
+            'employeeId': employeeId.trim(),
+            'password': password,
+          })
+          .timeout(const Duration(seconds: 25));
+      final customToken = result.data?['customToken']?.toString() ?? '';
+      if (customToken.isEmpty) {
+        _isLoading = false;
+        notifyListeners();
         return 'Employee ID or password is incorrect.';
       }
 
-      final error = await loginWithEmailPassword(loginEmail, password);
-      if (error == 'Incorrect email or password.' ||
-          error == 'No account found with this email.') {
-        return 'Employee ID or password is incorrect.';
-      }
-      return error;
+      final credential = await _auth
+          .signInWithCustomToken(customToken)
+          .timeout(const Duration(seconds: 15));
+      return await _completeEmployeePasswordSignIn(credential.user);
     } on FirebaseFunctionsException catch (error) {
+      _isLoading = false;
+      notifyListeners();
       if (error.code == 'invalid-argument') {
         return 'Enter a valid Employee ID (for example, SHR-4450).';
+      }
+      if (error.code == 'failed-precondition') {
+        return 'Employee login is not configured. Contact support.';
+      }
+      if (error.code == 'resource-exhausted') {
+        return 'Too many login attempts. Try again later.';
       }
       if (error.code == 'unavailable' || error.code == 'deadline-exceeded') {
         return 'Unable to reach Sherize. Check your internet and try again.';
       }
       return 'Employee ID or password is incorrect.';
+    } on FirebaseAuthException catch (_) {
+      _isLoading = false;
+      notifyListeners();
+      return 'Employee ID or password is incorrect.';
     } on TimeoutException {
+      _isLoading = false;
+      notifyListeners();
       return 'The connection is taking too long. Please try again.';
     } catch (_) {
+      _isLoading = false;
+      notifyListeners();
       return 'Login failed. Please try again.';
     }
   }
@@ -501,10 +524,6 @@ class AuthService extends ChangeNotifier {
             if (phoneVerified) 'phoneVerified': true,
             if (phoneVerified) 'phoneVerifiedAt': FieldValue.serverTimestamp(),
           };
-
-          if (!docSnap.exists || docSnap.data()?['workerId'] == null) {
-            updateData['workerId'] = StringUtils.generateWorkerId();
-          }
 
           if (!docSnap.exists || docSnap.data()?['createdAt'] == null) {
             updateData['createdAt'] = FieldValue.serverTimestamp();

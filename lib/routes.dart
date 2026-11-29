@@ -9,8 +9,6 @@ import 'screens/auth/onboarding_screen.dart';
 import 'screens/auth/admin_login_screen.dart';
 import 'screens/auth/admin_role_select_screen.dart';
 import 'screens/auth/email_screen.dart';
-import 'screens/auth/email_verify_screen.dart';
-import 'screens/auth/success_screen.dart';
 import 'screens/auth/verify_gate_screen.dart';
 import 'screens/auth/employee_login_screen.dart';
 import 'screens/jobs/public_jobs_screen.dart';
@@ -59,8 +57,6 @@ class AppRoutes {
   static const String otp = '/otp';
   static const String signup = '/signup';
   static const String email = '/email';
-  static const String emailVerify = '/email-verify';
-  static const String success = '/success';
   static const String verifyGate = '/verify-gate';
   static const String employeeLogin = '/employee-login';
   static const String publicJobs = '/jobs-public';
@@ -108,11 +104,17 @@ class AppRoutes {
   static Map<String, WidgetBuilder> get routes => {
         onboarding: (_) => const OnboardingScreen(),
         login: (_) => const LoginScreen(),
-        otp: (_) => const OtpScreen(),
+        otp: (context) {
+          final arguments = ModalRoute.of(context)?.settings.arguments
+              as Map<String, dynamic>?;
+          return OtpScreen(
+            email: arguments?['email'] as String?,
+            fullName: arguments?['fullName'] as String?,
+            password: arguments?['password'] as String?,
+          );
+        },
         signup: (_) => const SignupScreen(),
         email: (_) => const EmailScreen(),
-        emailVerify: (_) => const EmailVerifyScreen(),
-        success: (_) => const SuccessScreen(),
         verifyGate: (_) => const VerifyGateScreen(),
         employeeLogin: (_) => const EmployeeLoginScreen(),
         publicJobs: (_) => const PublicJobsScreen(),

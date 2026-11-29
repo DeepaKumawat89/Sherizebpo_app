@@ -3,6 +3,7 @@ const admin = require("firebase-admin");
 const nodemailer = require("nodemailer");
 const cors = require("cors")({ origin: true });
 const crypto = require("crypto");
+const { employeeIdCandidates, generateUniqueEmployeeId } = require("../utils/employeeId");
 
 // ─── Setup Nodemailer Transporter ─────────────────────────────
 // Credentials come from function-scoped Secret Manager values
@@ -136,6 +137,8 @@ exports.verifyEmailOtp = functions.https.onCall(async (data, context) => {
         const uid = context.auth.uid;
         const otp = (data.otp || "").trim();
         const email = (data.email || "").trim().toLowerCase();
+        const fullName = (data.fullName || "").trim();
+        const password = typeof data.password === "string" ? data.password : "";
 
         if (!otp || otp.length !== 6) {
             throw new functions.https.HttpsError("invalid-argument", "Valid 6-digit OTP required.");
@@ -143,6 +146,14 @@ exports.verifyEmailOtp = functions.https.onCall(async (data, context) => {
 
         if (!email) {
             throw new functions.https.HttpsError("invalid-argument", "Email address is required.");
+        }
+
+        if (fullName.length < 2) {
+            throw new functions.https.HttpsError("invalid-argument", "A valid full name is required.");
+        }
+
+        if (password.length < 6) {
+            throw new functions.https.HttpsError("invalid-argument", "Password must be at least 6 characters.");
         }
 
         try {
@@ -183,7 +194,15 @@ exports.verifyEmailOtp = functions.https.onCall(async (data, context) => {
             }
 
             try {
-                await admin.auth().updateUser(uid, { email: email, emailVerified: true });
+                // Attach email/password to the already phone-authenticated UID.
+                // The password is used only for this Auth update and is never
+                // written to Firestore or included in logs.
+                await admin.auth().updateUser(uid, {
+                    email,
+                    password,
+                    displayName: fullName,
+                    emailVerified: true,
+                });
             } catch (error) {
                 if (error.code === "auth/email-already-exists") {
                     throw new functions.https.HttpsError(
@@ -194,10 +213,29 @@ exports.verifyEmailOtp = functions.https.onCall(async (data, context) => {
                 throw error;
             }
             
-            await admin.firestore().collection("users").doc(uid).set(
+            const userRef = admin.firestore().collection("users").doc(uid);
+            const existingProfile = await userRef.get();
+            const existingData = existingProfile.data() || {};
+            const existingCandidates = employeeIdCandidates(
+                existingData.employeeId || existingData.workerId
+            );
+            const employeeId = existingCandidates[0] || await generateUniqueEmployeeId(admin.firestore());
+            if (!employeeId) {
+                throw new functions.https.HttpsError(
+                    "resource-exhausted",
+                    "No Employee IDs are currently available. Try again."
+                );
+            }
+
+            await userRef.set(
                 {
-                    email: email,
+                    name: fullName,
+                    fullName,
+                    email,
+                    employeeId,
+                    workerId: employeeId,
                     emailVerified: true,
+                    accountSetupComplete: true,
                     emailVerifiedAt: admin.firestore.FieldValue.serverTimestamp(),
                 },
                 { merge: true }
