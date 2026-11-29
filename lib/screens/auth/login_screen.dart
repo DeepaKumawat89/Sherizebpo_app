@@ -607,7 +607,9 @@ class _LoginScreenState extends State<LoginScreen> {
                       child: Center(
                         child: ConstrainedBox(
                           constraints: const BoxConstraints(maxWidth: 440),
-                          child: SingleChildScrollView(
+                          child: SafeArea(
+                            top: false,
+                            child: SingleChildScrollView(
                             keyboardDismissBehavior:
                                 ScrollViewKeyboardDismissBehavior.onDrag,
                             physics: const BouncingScrollPhysics(),
@@ -788,6 +790,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                 const SizedBox(height: 16),
                                 const DeveloperCredit(),
                               ],
+                            ),
                             ),
                           ),
                         ),

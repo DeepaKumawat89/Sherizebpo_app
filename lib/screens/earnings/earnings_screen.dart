@@ -1162,21 +1162,23 @@ class _WithdrawalSheetState extends State<_WithdrawalSheet> {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.only(
-          topLeft: Radius.circular(20),
-          topRight: Radius.circular(20),
+    return SafeArea(
+      top: false,
+      child: Container(
+        decoration: const BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.only(
+            topLeft: Radius.circular(20),
+            topRight: Radius.circular(20),
+          ),
         ),
-      ),
-      padding: EdgeInsets.only(
-        top: 24,
-        left: AppSizes.screenPaddingH,
-        right: AppSizes.screenPaddingH,
-        bottom: MediaQuery.of(context).viewInsets.bottom + 24,
-      ),
-      child: Column(
+        padding: EdgeInsets.only(
+          top: 24,
+          left: AppSizes.screenPaddingH,
+          right: AppSizes.screenPaddingH,
+          bottom: MediaQuery.of(context).viewInsets.bottom + 24,
+        ),
+        child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -1287,6 +1289,7 @@ class _WithdrawalSheetState extends State<_WithdrawalSheet> {
             onPressed: _submit,
           ),
         ],
+        ),
       ),
     );
   }

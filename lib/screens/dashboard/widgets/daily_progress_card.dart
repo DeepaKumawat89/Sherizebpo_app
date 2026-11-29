@@ -387,12 +387,14 @@ class _DailyProgressCardState extends State<DailyProgressCard>
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
       ),
-      builder: (ctx) => Padding(
-        padding: EdgeInsets.fromLTRB(
-            22, 4, 22, MediaQuery.of(ctx).viewInsets.bottom + 22),
-        child: StatefulBuilder(
-          builder: (ctx, setSheet) => SingleChildScrollView(
-            child: Column(
+      builder: (ctx) => SafeArea(
+        top: false,
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(
+              22, 4, 22, MediaQuery.of(ctx).viewInsets.bottom + 22),
+          child: StatefulBuilder(
+            builder: (ctx, setSheet) => SingleChildScrollView(
+              child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -495,6 +497,7 @@ class _DailyProgressCardState extends State<DailyProgressCard>
                   },
                 ),
               ],
+              ),
             ),
           ),
         ),

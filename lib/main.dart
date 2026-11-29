@@ -85,7 +85,6 @@ void main() {
       // Set system UI style
       SystemChrome.setSystemUIOverlayStyle(
         const SystemUiOverlayStyle(
-          statusBarColor: Colors.transparent,
           statusBarIconBrightness: Brightness.dark,
         ),
       );
