@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:lucide_icons/lucide_icons.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../../core/constants/constants.dart';
  
 class TermsOfServiceScreen extends StatelessWidget {
-  const TermsOfServiceScreen({Key? key}) : super(key: key);
+  const TermsOfServiceScreen({super.key});
  
   @override
   Widget build(BuildContext context) {
@@ -34,96 +35,14 @@ class TermsOfServiceScreen extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // Header Banner
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(AppSizes.xl),
-                  decoration: BoxDecoration(
-                    gradient: const LinearGradient(
-                      colors: [Color(0xFF0F172A), Color(0xFF1E293B)],
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                    ),
-                    borderRadius: BorderRadius.circular(AppSizes.radiusXl),
-                    boxShadow: [
-                      BoxShadow(
-                        color: const Color(0xFF0F172A).withValues(alpha: 0.25),
-                        blurRadius: 24,
-                        offset: const Offset(0, 10),
+                Text(
+                  'Effective from: April 1, 2025',
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: isDark
+                            ? Colors.white54
+                            : AppColors.textMuted,
+                        fontWeight: FontWeight.w600,
                       ),
-                    ],
-                  ),
-                  child: Stack(
-                    children: [
-                      Positioned(
-                        right: -8,
-                        top: -8,
-                        child: Icon(
-                          LucideIcons.fileText,
-                          size: 96,
-                          color: Colors.white.withValues(alpha: 0.05),
-                        ),
-                      ),
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Container(
-                            width: 52,
-                            height: 52,
-                            decoration: BoxDecoration(
-                              color: Colors.white.withValues(alpha: 0.12),
-                              borderRadius:
-                                  BorderRadius.circular(AppSizes.radiusMd),
-                              border: Border.all(
-                                color: Colors.white.withValues(alpha: 0.12),
-                              ),
-                            ),
-                            child: const Icon(LucideIcons.fileText,
-                                color: Colors.white, size: 26),
-                          ),
-                          const SizedBox(height: AppSizes.lg),
-                          const Text(
-                            'Terms of Service',
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontSize: 26,
-                              fontWeight: FontWeight.w800,
-                              letterSpacing: -0.5,
-                            ),
-                          ),
-                          const SizedBox(height: AppSizes.md),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 12, vertical: 6),
-                            decoration: BoxDecoration(
-                              color: Colors.white.withValues(alpha: 0.10),
-                              borderRadius:
-                                  BorderRadius.circular(AppSizes.radiusRound),
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(
-                                  LucideIcons.calendar,
-                                  size: 13,
-                                  color: Colors.white.withValues(alpha: 0.7),
-                                ),
-                                const SizedBox(width: 6),
-                                Text(
-                                  'Effective from: April 1, 2025',
-                                  style: TextStyle(
-                                    color: Colors.white.withValues(alpha: 0.75),
-                                    fontSize: 12.5,
-                                    fontWeight: FontWeight.w500,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
                 ),
                 const SizedBox(height: AppSizes.xl),
  
@@ -131,10 +50,7 @@ class TermsOfServiceScreen extends StatelessWidget {
                 const SizedBox(height: AppSizes.xl),
  
                 _buildSection(
-                  context: context,
                   isDark: isDark,
-                  icon: LucideIcons.userCheck,
-                  iconColor: AppColors.success,
                   title: '1. Eligibility & Account Registration',
                   content: [
                     const _BulletItem(
@@ -162,10 +78,7 @@ class TermsOfServiceScreen extends StatelessWidget {
                 const SizedBox(height: AppSizes.xl),
  
                 _buildSection(
-                  context: context,
                   isDark: isDark,
-                  icon: LucideIcons.clipboardList,
-                  iconColor: AppColors.primary,
                   title: '2. Task Completion & Work Standards',
                   content: [
                     const _BulletItem(
@@ -198,10 +111,7 @@ class TermsOfServiceScreen extends StatelessWidget {
                 const SizedBox(height: AppSizes.xl),
  
                 _buildSection(
-                  context: context,
                   isDark: isDark,
-                  icon: LucideIcons.indianRupee,
-                  iconColor: AppColors.accent,
                   title: '3. Earnings, Payments & Withdrawals',
                   content: [
                     const _BulletItem(
@@ -234,10 +144,7 @@ class TermsOfServiceScreen extends StatelessWidget {
                 const SizedBox(height: AppSizes.xl),
  
                 _buildSection(
-                  context: context,
                   isDark: isDark,
-                  icon: LucideIcons.shieldOff,
-                  iconColor: AppColors.error,
                   title: '4. Prohibited Conduct',
                   content: [
                     const _BulletItem(
@@ -265,10 +172,7 @@ class TermsOfServiceScreen extends StatelessWidget {
                 const SizedBox(height: AppSizes.xl),
  
                 _buildSection(
-                  context: context,
                   isDark: isDark,
-                  icon: LucideIcons.scale,
-                  iconColor: AppColors.info,
                   title: '5. Termination & Suspension',
                   content: [
                     const _BulletItem(
@@ -291,10 +195,7 @@ class TermsOfServiceScreen extends StatelessWidget {
                 const SizedBox(height: AppSizes.xl),
  
                 _buildSection(
-                  context: context,
                   isDark: isDark,
-                  icon: LucideIcons.refreshCw,
-                  iconColor: AppColors.teal,
                   title: '6. Changes to These Terms',
                   content: [
                     const _BulletItem(
@@ -312,10 +213,7 @@ class TermsOfServiceScreen extends StatelessWidget {
                 const SizedBox(height: AppSizes.xl),
  
                 _buildSection(
-                  context: context,
                   isDark: isDark,
-                  icon: LucideIcons.building,
-                  iconColor: AppColors.violet,
                   title: '7. Governing Law',
                   content: [
                     const _BulletItem(
@@ -332,7 +230,7 @@ class TermsOfServiceScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: AppSizes.xl),
  
-                _buildContactCard(isDark),
+                _buildContactSection(context, isDark),
                 const SizedBox(height: AppSizes.xxxl),
               ],
             ),
@@ -343,275 +241,145 @@ class TermsOfServiceScreen extends StatelessWidget {
   }
  
   Widget _buildIntro(bool isDark) {
-    return Container(
-      padding: const EdgeInsets.all(AppSizes.base),
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            AppColors.warning.withValues(alpha: isDark ? 0.16 : 0.12),
-            AppColors.warning.withValues(alpha: isDark ? 0.05 : 0.03),
-          ],
-        ),
-        borderRadius: BorderRadius.circular(AppSizes.radiusLg),
-        border: Border.all(
-          color: AppColors.warning.withValues(alpha: 0.3),
-        ),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            width: 36,
-            height: 36,
-            decoration: BoxDecoration(
-              color: AppColors.warning.withValues(alpha: isDark ? 0.22 : 0.16),
-              borderRadius: BorderRadius.circular(AppSizes.radiusSm),
-            ),
-            child: Icon(LucideIcons.alertTriangle,
-                color: isDark ? AppColors.warningLight : AppColors.warning,
-                size: 18),
-          ),
-          const SizedBox(width: AppSizes.md),
-          Expanded(
-            child: Padding(
-              padding: const EdgeInsets.only(top: 1),
-              child: Text(
-                'Please read these Terms of Service ("Terms") carefully before using the Sherize platform. By accessing or using the app, you agree to be bound by these Terms. If you do not agree, you must not use the platform.',
-                style: TextStyle(
-                  color: isDark ? Colors.white70 : AppColors.textBody,
-                  height: 1.65,
-                  fontSize: 14,
-                ),
-              ),
-            ),
-          ),
-        ],
+    return Text(
+      'Please read these Terms of Service ("Terms") carefully before using the Sherize platform. By accessing or using the app, you agree to be bound by these Terms. If you do not agree, you must not use the platform.',
+      style: TextStyle(
+        color: isDark ? Colors.white70 : AppColors.textBody,
+        height: 1.65,
+        fontSize: 14,
       ),
     );
   }
- 
+
   Widget _buildSection({
-    required BuildContext context,
     required bool isDark,
-    required IconData icon,
-    required Color iconColor,
     required String title,
     required List<_BulletItem> content,
   }) {
-    final borderColor = isDark
-        ? Colors.white.withValues(alpha: 0.08)
-        : AppColors.borderLight;
- 
-    return Container(
-      decoration: BoxDecoration(
-        color: isDark
-            ? Colors.white.withValues(alpha: 0.03)
-            : AppColors.surface,
-        borderRadius: BorderRadius.circular(AppSizes.radiusLg),
-        border: Border.all(color: borderColor),
-      ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(AppSizes.radiusLg),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // Section header
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.symmetric(
-                  horizontal: AppSizes.base, vertical: AppSizes.md),
-              decoration: BoxDecoration(
-                color: iconColor.withValues(alpha: isDark ? 0.10 : 0.06),
-                border: Border(
-                  bottom: BorderSide(
-                    color: iconColor.withValues(alpha: 0.15),
-                  ),
-                ),
-              ),
-              child: Row(
-                children: [
-                  Container(
-                    width: 36,
-                    height: 36,
-                    decoration: BoxDecoration(
-                      color: iconColor.withValues(alpha: isDark ? 0.22 : 0.14),
-                      borderRadius: BorderRadius.circular(AppSizes.radiusSm),
-                    ),
-                    child: Icon(icon, size: 18, color: iconColor),
-                  ),
-                  const SizedBox(width: AppSizes.md),
-                  Expanded(
-                    child: Text(
-                      title,
-                      style: TextStyle(
-                        fontSize: 15.5,
-                        fontWeight: FontWeight.w700,
-                        height: 1.3,
-                        letterSpacing: -0.1,
-                        color: isDark ? Colors.white : AppColors.textDark,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            // Items
-            for (var i = 0; i < content.length; i++) ...[
-              Padding(
-                padding: const EdgeInsets.all(AppSizes.base),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Container(
-                      margin: const EdgeInsets.only(top: 6),
-                      width: 7,
-                      height: 7,
-                      decoration: BoxDecoration(
-                        color: iconColor.withValues(alpha: 0.7),
-                        shape: BoxShape.circle,
-                      ),
-                    ),
-                    const SizedBox(width: AppSizes.md),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            content[i].title,
-                            style: TextStyle(
-                              fontWeight: FontWeight.w700,
-                              fontSize: 14,
-                              color:
-                                  isDark ? Colors.white : AppColors.textDark,
-                            ),
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            content[i].body,
-                            style: TextStyle(
-                              color:
-                                  isDark ? Colors.white60 : AppColors.textBody,
-                              height: 1.6,
-                              fontSize: 13.5,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              if (i < content.length - 1)
-                Divider(
-                  height: 1,
-                  indent: AppSizes.base + 7 + AppSizes.md,
-                  color: isDark
-                      ? Colors.white.withValues(alpha: 0.06)
-                      : AppColors.borderLight,
-                ),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
- 
-  Widget _buildContactCard(bool isDark) {
-    final accent = isDark ? AppColors.primaryLight : AppColors.primary;
- 
-    return Container(
-      padding: const EdgeInsets.all(AppSizes.lg),
-      decoration: BoxDecoration(
-        color: isDark
-            ? Colors.white.withValues(alpha: 0.03)
-            : AppColors.surfaceVariant,
-        borderRadius: BorderRadius.circular(AppSizes.radiusXl),
-        border: Border.all(
-          color: isDark
-              ? Colors.white.withValues(alpha: 0.08)
-              : AppColors.border,
-        ),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            width: 44,
-            height: 44,
-            decoration: BoxDecoration(
-              color: accent.withValues(alpha: isDark ? 0.16 : 0.10),
-              borderRadius: BorderRadius.circular(AppSizes.radiusMd),
-            ),
-            child: Icon(LucideIcons.helpCircle, color: accent, size: 20),
+    final textColor = isDark ? Colors.white70 : AppColors.textBody;
+    final headingColor = isDark ? Colors.white : AppColors.textDark;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          title,
+          style: TextStyle(
+            color: headingColor,
+            fontSize: 17,
+            fontWeight: FontWeight.w700,
+            height: 1.35,
           ),
-          const SizedBox(width: AppSizes.base),
-          Expanded(
-            child: Column(
+        ),
+        const SizedBox(height: AppSizes.md),
+        for (final item in content)
+          Padding(
+            padding: const EdgeInsets.only(bottom: AppSizes.md),
+            child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Questions About These Terms?',
+                  '• ',
                   style: TextStyle(
-                    fontWeight: FontWeight.w700,
-                    fontSize: 15,
-                    color: isDark ? Colors.white : AppColors.textDark,
+                    color: textColor,
+                    fontSize: 14,
+                    height: 1.6,
                   ),
                 ),
-                const SizedBox(height: AppSizes.xs),
-                Text(
-                  'For any legal queries or disputes, please contact our support team.',
-                  style: TextStyle(
-                    color: isDark ? Colors.white60 : AppColors.textBody,
-                    fontSize: 13,
-                    height: 1.5,
-                  ),
-                ),
-                const SizedBox(height: AppSizes.md),
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                  decoration: BoxDecoration(
-                    color: accent.withValues(alpha: isDark ? 0.16 : 0.10),
-                    borderRadius: BorderRadius.circular(AppSizes.radiusRound),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(LucideIcons.mail, size: 14, color: accent),
-                      const SizedBox(width: 8),
-                      Flexible(
-                        child: Text(
-                          'legal@sherize.app',
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: accent,
-                            fontWeight: FontWeight.w600,
-                            fontSize: 13.5,
-                          ),
+                Expanded(
+                  child: Text.rich(
+                    TextSpan(
+                      children: [
+                        TextSpan(
+                          text: '${item.title}: ',
+                          style: const TextStyle(fontWeight: FontWeight.w700),
                         ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: AppSizes.sm),
-                Text(
-                  'Sherize Team',
-                  style: TextStyle(
-                    color: isDark ? Colors.white38 : AppColors.textMuted,
-                    fontSize: 12,
+                        TextSpan(text: item.body),
+                      ],
+                    ),
+                    style: TextStyle(
+                      color: textColor,
+                      fontSize: 14,
+                      height: 1.6,
+                    ),
                   ),
                 ),
               ],
             ),
           ),
-        ],
-      ),
+      ],
     );
   }
+
+  Widget _buildContactSection(BuildContext context, bool isDark) {
+    final linkColor = isDark ? AppColors.primaryLight : AppColors.primary;
+    const email = 'legal@sherize.app';
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'Questions About These Terms?',
+          style: TextStyle(
+            color: isDark ? Colors.white : AppColors.textDark,
+            fontSize: 17,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        const SizedBox(height: AppSizes.sm),
+        Text(
+          'For any legal queries or disputes, please contact our support team.',
+          style: TextStyle(
+            color: isDark ? Colors.white70 : AppColors.textBody,
+            fontSize: 14,
+            height: 1.6,
+          ),
+        ),
+        const SizedBox(height: AppSizes.sm),
+        TextButton(
+          onPressed: () => _openEmail(context, email),
+          style: TextButton.styleFrom(
+            foregroundColor: linkColor,
+            minimumSize: Size.zero,
+            padding: EdgeInsets.zero,
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          ),
+          child: const Text(
+            email,
+            style: TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w600,
+              decoration: TextDecoration.underline,
+            ),
+          ),
+        ),
+        const SizedBox(height: AppSizes.sm),
+        Text(
+          'Sherize Team',
+          style: TextStyle(
+            color: isDark ? Colors.white54 : AppColors.textMuted,
+            fontSize: 13,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Future<void> _openEmail(BuildContext context, String email) async {
+    final uri = Uri(scheme: 'mailto', path: email);
+    var launched = false;
+    try {
+      launched = await launchUrl(uri);
+    } catch (_) {
+      launched = false;
+    }
+    if (!launched && context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not open email. Contact $email.')),
+      );
+    }
+  }
 }
- 
 class _BulletItem {
   final String title;
   final String body;

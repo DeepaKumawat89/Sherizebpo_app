@@ -332,14 +332,14 @@ class ProfileScreen extends StatelessWidget {
                         label: 'Help & Support',
                         color: AppColors.primary,
                         onTap: () =>
-                            Navigator.pushNamed(context, AppRoutes.help),
+                            Navigator.pushNamed(context, AppRoutes.contactUs),
                       ),
                       _ActionRow(
                         icon: LucideIcons.messageSquare,
                         label: 'FAQs',
                         color: AppColors.success,
                         onTap: () =>
-                            Navigator.pushNamed(context, AppRoutes.help),
+                            Navigator.pushNamed(context, AppRoutes.faqs),
                       ),
                       _ActionRow(
                         icon: LucideIcons.shield,
@@ -933,7 +933,7 @@ class ProfileHeader extends StatelessWidget {
               top: headerHeight - headerCardOverlap,
               height: profileCardHeight,
               child: Container(
-                padding: EdgeInsets.all(compact ? AppSizes.md : AppSizes.base),
+                clipBehavior: Clip.antiAlias,
                 decoration: BoxDecoration(
                   color: Colors.white,
                   borderRadius: BorderRadius.circular(AppSizes.radiusXl),
@@ -948,8 +948,15 @@ class ProfileHeader extends StatelessWidget {
                     ),
                   ],
                 ),
-                child: Row(
+                child: Stack(
+                  fit: StackFit.expand,
                   children: [
+                    Padding(
+                      padding: EdgeInsets.all(
+                        compact ? AppSizes.md : AppSizes.base,
+                      ),
+                      child: Row(
+                        children: [
                     Semantics(
                       label: 'Profile photo',
                       image: true,
@@ -1050,6 +1057,18 @@ class ProfileHeader extends StatelessWidget {
                             ),
                           ),
                         ],
+                      ),
+                    ),
+                        ],
+                      ),
+                    ),
+                    const Positioned(
+                      left: 0,
+                      right: 0,
+                      bottom: 0,
+                      child: SizedBox(
+                        height: 2,
+                        child: ColoredBox(color: AppColors.primary),
                       ),
                     ),
                   ],

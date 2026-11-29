@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:lucide_icons/lucide_icons.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../../core/constants/constants.dart';
  
 class PrivacyPolicyScreen extends StatelessWidget {
-  const PrivacyPolicyScreen({Key? key}) : super(key: key);
+  const PrivacyPolicyScreen({super.key});
  
   @override
   Widget build(BuildContext context) {
@@ -34,96 +35,14 @@ class PrivacyPolicyScreen extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // Header Banner
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(AppSizes.xl),
-                  decoration: BoxDecoration(
-                    gradient: const LinearGradient(
-                      colors: [AppColors.primary, AppColors.primaryDark],
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                    ),
-                    borderRadius: BorderRadius.circular(AppSizes.radiusXl),
-                    boxShadow: [
-                      BoxShadow(
-                        color: AppColors.primary.withValues(alpha: 0.3),
-                        blurRadius: 24,
-                        offset: const Offset(0, 10),
+                Text(
+                  'Last updated: September 16, 2026',
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: isDark
+                            ? Colors.white54
+                            : AppColors.textMuted,
+                        fontWeight: FontWeight.w600,
                       ),
-                    ],
-                  ),
-                  child: Stack(
-                    children: [
-                      Positioned(
-                        right: -8,
-                        top: -8,
-                        child: Icon(
-                          LucideIcons.shield,
-                          size: 96,
-                          color: Colors.white.withValues(alpha: 0.08),
-                        ),
-                      ),
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Container(
-                            width: 52,
-                            height: 52,
-                            decoration: BoxDecoration(
-                              color: Colors.white.withValues(alpha: 0.2),
-                              borderRadius:
-                                  BorderRadius.circular(AppSizes.radiusMd),
-                              border: Border.all(
-                                color: Colors.white.withValues(alpha: 0.2),
-                              ),
-                            ),
-                            child: const Icon(LucideIcons.shield,
-                                color: Colors.white, size: 26),
-                          ),
-                          const SizedBox(height: AppSizes.lg),
-                          const Text(
-                            'Privacy Policy',
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontSize: 26,
-                              fontWeight: FontWeight.w800,
-                              letterSpacing: -0.5,
-                            ),
-                          ),
-                          const SizedBox(height: AppSizes.md),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 12, vertical: 6),
-                            decoration: BoxDecoration(
-                              color: Colors.white.withValues(alpha: 0.16),
-                              borderRadius:
-                                  BorderRadius.circular(AppSizes.radiusRound),
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(
-                                  LucideIcons.calendar,
-                                  size: 13,
-                                  color: Colors.white.withValues(alpha: 0.85),
-                                ),
-                                const SizedBox(width: 6),
-                                Text(
-                                  'Last updated: September 16, 2026',
-                                  style: TextStyle(
-                                    color: Colors.white.withValues(alpha: 0.85),
-                                    fontSize: 12.5,
-                                    fontWeight: FontWeight.w500,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
                 ),
                 const SizedBox(height: AppSizes.xl),
  
@@ -132,7 +51,6 @@ class PrivacyPolicyScreen extends StatelessWidget {
  
                 _buildSection(
                   isDark: isDark,
-                  icon: LucideIcons.database,
                   title: '1. Information We Collect',
                   content: [
                     const _BulletItem(
@@ -171,7 +89,6 @@ class PrivacyPolicyScreen extends StatelessWidget {
  
                 _buildSection(
                   isDark: isDark,
-                  icon: LucideIcons.settings,
                   title: '2. How We Use Your Information',
                   content: [
                     const _BulletItem(
@@ -210,7 +127,6 @@ class PrivacyPolicyScreen extends StatelessWidget {
  
                 _buildSection(
                   isDark: isDark,
-                  icon: LucideIcons.share2,
                   title: '3. Information Sharing',
                   content: [
                     const _BulletItem(
@@ -244,7 +160,6 @@ class PrivacyPolicyScreen extends StatelessWidget {
  
                 _buildSection(
                   isDark: isDark,
-                  icon: LucideIcons.lock,
                   title: '4. Data Security',
                   content: [
                     const _BulletItem(
@@ -273,7 +188,6 @@ class PrivacyPolicyScreen extends StatelessWidget {
  
                 _buildSection(
                   isDark: isDark,
-                  icon: LucideIcons.userCheck,
                   title: '5. Your Rights',
                   content: [
                     const _BulletItem(
@@ -302,7 +216,6 @@ class PrivacyPolicyScreen extends StatelessWidget {
  
                 _buildSection(
                   isDark: isDark,
-                  icon: LucideIcons.cookie,
                   title: '6. App Storage & Operations',
                   content: [
                     const _BulletItem(
@@ -321,7 +234,6 @@ class PrivacyPolicyScreen extends StatelessWidget {
  
                 _buildSection(
                   isDark: isDark,
-                  icon: LucideIcons.refreshCw,
                   title: '7. Policy Updates',
                   content: [
                     const _BulletItem(
@@ -338,7 +250,7 @@ class PrivacyPolicyScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: AppSizes.xl),
  
-                _buildContactCard(isDark),
+                _buildContactSection(context, isDark),
                 const SizedBox(height: AppSizes.xxxl),
               ],
             ),
@@ -349,276 +261,145 @@ class PrivacyPolicyScreen extends StatelessWidget {
   }
  
   Widget _buildIntro(bool isDark) {
-    return Container(
-      padding: const EdgeInsets.all(AppSizes.base),
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            AppColors.primary.withValues(alpha: isDark ? 0.16 : 0.10),
-            AppColors.primary.withValues(alpha: isDark ? 0.05 : 0.03),
-          ],
-        ),
-        borderRadius: BorderRadius.circular(AppSizes.radiusLg),
-        border: Border.all(
-          color: AppColors.primary.withValues(alpha: 0.22),
-        ),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            width: 36,
-            height: 36,
-            decoration: BoxDecoration(
-              color: AppColors.primary.withValues(alpha: isDark ? 0.22 : 0.14),
-              borderRadius: BorderRadius.circular(AppSizes.radiusSm),
-            ),
-            child: const Icon(LucideIcons.shield,
-                color: AppColors.primary, size: 18),
-          ),
-          const SizedBox(width: AppSizes.md),
-          Expanded(
-            child: Padding(
-              padding: const EdgeInsets.only(top: 1),
-              child: Text(
-                'At Sherize, we are committed to protecting your privacy. This Policy explains what information we collect, how we use it, and your rights with respect to it. By using our app, you agree to the practices described in this document.',
-                style: TextStyle(
-                  color: isDark ? Colors.white70 : AppColors.textBody,
-                  height: 1.65,
-                  fontSize: 14,
-                ),
-              ),
-            ),
-          ),
-        ],
+    return Text(
+      'At Sherize, we are committed to protecting your privacy. This Policy explains what information we collect, how we use it, and your rights with respect to it. By using our app, you agree to the practices described in this document.',
+      style: TextStyle(
+        color: isDark ? Colors.white70 : AppColors.textBody,
+        height: 1.65,
+        fontSize: 14,
       ),
     );
   }
- 
+
   Widget _buildSection({
     required bool isDark,
-    required IconData icon,
     required String title,
     required List<_BulletItem> content,
   }) {
-    return Container(
-      decoration: BoxDecoration(
-        color: isDark
-            ? Colors.white.withValues(alpha: 0.03)
-            : AppColors.surface,
-        borderRadius: BorderRadius.circular(AppSizes.radiusLg),
-        border: Border.all(
-          color: isDark
-              ? Colors.white.withValues(alpha: 0.08)
-              : AppColors.borderLight,
-        ),
-      ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(AppSizes.radiusLg),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // Section header
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.symmetric(
-                  horizontal: AppSizes.base, vertical: AppSizes.md),
-              decoration: BoxDecoration(
-                color: AppColors.primary.withValues(alpha: isDark ? 0.10 : 0.06),
-                border: Border(
-                  bottom: BorderSide(
-                    color: AppColors.primary.withValues(alpha: 0.15),
-                  ),
-                ),
-              ),
-              child: Row(
-                children: [
-                  Container(
-                    width: 36,
-                    height: 36,
-                    decoration: BoxDecoration(
-                      color: AppColors.primary
-                          .withValues(alpha: isDark ? 0.22 : 0.14),
-                      borderRadius: BorderRadius.circular(AppSizes.radiusSm),
-                    ),
-                    child: Icon(icon, size: 18, color: AppColors.primary),
-                  ),
-                  const SizedBox(width: AppSizes.md),
-                  Expanded(
-                    child: Text(
-                      title,
-                      style: TextStyle(
-                        fontSize: 15.5,
-                        fontWeight: FontWeight.w700,
-                        height: 1.3,
-                        letterSpacing: -0.1,
-                        color: isDark ? Colors.white : AppColors.textDark,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            // Items
-            for (var i = 0; i < content.length; i++) ...[
-              Padding(
-                padding: const EdgeInsets.all(AppSizes.base),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Container(
-                      margin: const EdgeInsets.only(top: 6),
-                      width: 7,
-                      height: 7,
-                      decoration: BoxDecoration(
-                        color: AppColors.primary.withValues(alpha: 0.7),
-                        shape: BoxShape.circle,
-                      ),
-                    ),
-                    const SizedBox(width: AppSizes.md),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            content[i].title,
-                            style: TextStyle(
-                              fontWeight: FontWeight.w700,
-                              fontSize: 14,
-                              color:
-                                  isDark ? Colors.white : AppColors.textDark,
-                            ),
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            content[i].body,
-                            style: TextStyle(
-                              color:
-                                  isDark ? Colors.white60 : AppColors.textBody,
-                              height: 1.6,
-                              fontSize: 13.5,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              if (i < content.length - 1)
-                Divider(
-                  height: 1,
-                  indent: AppSizes.base + 7 + AppSizes.md,
-                  color: isDark
-                      ? Colors.white.withValues(alpha: 0.06)
-                      : AppColors.borderLight,
-                ),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
- 
-  Widget _buildContactCard(bool isDark) {
-    final accent = isDark ? AppColors.infoLight : AppColors.info;
- 
-    return Container(
-      padding: const EdgeInsets.all(AppSizes.lg),
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            AppColors.info.withValues(alpha: isDark ? 0.15 : 0.08),
-            AppColors.primary.withValues(alpha: isDark ? 0.15 : 0.05),
-          ],
-        ),
-        borderRadius: BorderRadius.circular(AppSizes.radiusXl),
-        border: Border.all(
-          color: AppColors.info.withValues(alpha: 0.25),
-        ),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            width: 44,
-            height: 44,
-            decoration: BoxDecoration(
-              color: AppColors.info.withValues(alpha: isDark ? 0.22 : 0.14),
-              borderRadius: BorderRadius.circular(AppSizes.radiusMd),
-            ),
-            child: Icon(LucideIcons.mail, color: accent, size: 20),
+    final textColor = isDark ? Colors.white70 : AppColors.textBody;
+    final headingColor = isDark ? Colors.white : AppColors.textDark;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          title,
+          style: TextStyle(
+            color: headingColor,
+            fontSize: 17,
+            fontWeight: FontWeight.w700,
+            height: 1.35,
           ),
-          const SizedBox(width: AppSizes.base),
-          Expanded(
-            child: Column(
+        ),
+        const SizedBox(height: AppSizes.md),
+        for (final item in content)
+          Padding(
+            padding: const EdgeInsets.only(bottom: AppSizes.md),
+            child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Privacy Concerns?',
+                  '• ',
                   style: TextStyle(
-                    fontWeight: FontWeight.w700,
-                    fontSize: 15,
-                    color: isDark ? Colors.white : AppColors.textDark,
-                  ),
-                ),
-                const SizedBox(height: AppSizes.xs),
-                Text(
-                  'If you have any questions about this Privacy Policy or how your data is handled, please contact our Data Protection Officer.',
-                  style: TextStyle(
-                    color: isDark ? Colors.white60 : AppColors.textBody,
-                    fontSize: 13,
+                    color: textColor,
+                    fontSize: 14,
                     height: 1.6,
                   ),
                 ),
-                const SizedBox(height: AppSizes.md),
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                  decoration: BoxDecoration(
-                    color: AppColors.info.withValues(alpha: isDark ? 0.22 : 0.12),
-                    borderRadius: BorderRadius.circular(AppSizes.radiusRound),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(LucideIcons.atSign, size: 14, color: accent),
-                      const SizedBox(width: 6),
-                      Flexible(
-                        child: Text(
-                          AppConstants.supportEmail,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: accent,
-                            fontWeight: FontWeight.w600,
-                            fontSize: 13.5,
-                          ),
+                Expanded(
+                  child: Text.rich(
+                    TextSpan(
+                      children: [
+                        TextSpan(
+                          text: '${item.title}: ',
+                          style: const TextStyle(fontWeight: FontWeight.w700),
                         ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: AppSizes.sm),
-                Text(
-                  'Sherize Team',
-                  style: TextStyle(
-                    color: isDark ? Colors.white38 : AppColors.textMuted,
-                    fontSize: 12,
+                        TextSpan(text: item.body),
+                      ],
+                    ),
+                    style: TextStyle(
+                      color: textColor,
+                      fontSize: 14,
+                      height: 1.6,
+                    ),
                   ),
                 ),
               ],
             ),
           ),
-        ],
-      ),
+      ],
     );
   }
+
+  Widget _buildContactSection(BuildContext context, bool isDark) {
+    final linkColor = isDark ? AppColors.infoLight : AppColors.info;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'Privacy Concerns?',
+          style: TextStyle(
+            color: isDark ? Colors.white : AppColors.textDark,
+            fontSize: 17,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        const SizedBox(height: AppSizes.sm),
+        Text(
+          'If you have any questions about this Privacy Policy or how your data is handled, please contact our Data Protection Officer.',
+          style: TextStyle(
+            color: isDark ? Colors.white70 : AppColors.textBody,
+            fontSize: 14,
+            height: 1.6,
+          ),
+        ),
+        const SizedBox(height: AppSizes.sm),
+        TextButton(
+          onPressed: () => _openEmail(context, AppConstants.supportEmail),
+          style: TextButton.styleFrom(
+            foregroundColor: linkColor,
+            minimumSize: Size.zero,
+            padding: EdgeInsets.zero,
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          ),
+          child: Text(
+            AppConstants.supportEmail,
+            style: const TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w600,
+              decoration: TextDecoration.underline,
+            ),
+          ),
+        ),
+        const SizedBox(height: AppSizes.sm),
+        Text(
+          'Sherize Team',
+          style: TextStyle(
+            color: isDark ? Colors.white54 : AppColors.textMuted,
+            fontSize: 13,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Future<void> _openEmail(BuildContext context, String email) async {
+    final uri = Uri(scheme: 'mailto', path: email);
+    var launched = false;
+    try {
+      launched = await launchUrl(uri);
+    } catch (_) {
+      launched = false;
+    }
+    if (!launched && context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not open email. Contact $email.')),
+      );
+    }
+  }
 }
- 
+
 class _BulletItem {
   final String title;
   final String body;

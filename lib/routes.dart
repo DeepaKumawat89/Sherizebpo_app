@@ -25,6 +25,8 @@ import 'screens/profile/bank_details_screen.dart';
 import 'screens/notifications/notification_screen.dart';
 import 'screens/settings/settings_screen.dart';
 import 'screens/settings/help_screen.dart';
+import 'screens/settings/contact_us_screen.dart';
+import 'screens/settings/faqs_screen.dart';
 import 'screens/inbox/inbox_screen.dart';
 import 'screens/settings/privacy_policy_screen.dart';
 import 'screens/settings/terms_of_service_screen.dart';
@@ -74,6 +76,8 @@ class AppRoutes {
   static const String notifications = '/notifications';
   static const String settings = '/settings';
   static const String help = '/settings/help';
+  static const String contactUs = '/profile/contact-us';
+  static const String faqs = '/profile/faqs';
   static const String privacyPolicy = '/settings/privacy-policy';
   static const String termsOfService = '/settings/terms-of-service';
   static const String inbox = '/inbox';
@@ -131,6 +135,8 @@ class AppRoutes {
         notifications: (_) => const NotificationScreen(),
         settings: (_) => const SettingsScreen(),
         help: (_) => const HelpScreen(),
+        contactUs: (_) => const ContactUsScreen(),
+        faqs: (_) => const FaqsScreen(),
         privacyPolicy: (_) => const PrivacyPolicyScreen(),
         termsOfService: (_) => const TermsOfServiceScreen(),
         inbox: (_) => const InboxScreen(),

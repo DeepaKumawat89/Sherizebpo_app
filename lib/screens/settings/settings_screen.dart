@@ -6,8 +6,6 @@ import 'package:url_launcher/url_launcher.dart';
  
 import '../../core/constants/constants.dart';
 import '../../core/utils/snackbar_utils.dart';
-import '../../routes.dart';
-import '../../services/auth_service.dart';
 import '../../services/security_service.dart';
 import 'passcode_screen.dart';
  
@@ -45,44 +43,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
   }
  
-  Future<void> _handleLogout(BuildContext context) async {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final bool? confirm = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: Theme.of(context).cardColor,
-        title: Text('Logout', 
-          style: TextStyle(color: isDark ? Colors.white : AppColors.textDark, fontWeight: FontWeight.bold)),
-        content: Text('Are you sure you want to log out?',
-          style: TextStyle(color: isDark ? Colors.white70 : AppColors.textBody)),
-        shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(AppSizes.radiusMd)),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: Text('Cancel', style: TextStyle(color: isDark ? Colors.white38 : AppColors.textMuted)),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Logout',
-                style: TextStyle(
-                    color: AppColors.error, fontWeight: FontWeight.w600)),
-          ),
-        ],
-      ),
-    );
- 
-    if (confirm == true && context.mounted) {
-      final auth = Provider.of<AuthService>(context, listen: false);
-      await auth.logout();
-      if (context.mounted) {
-        Navigator.of(context)
-            .pushNamedAndRemoveUntil(AppRoutes.login, (route) => false);
-      }
-    }
-  }
- 
- 
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
@@ -115,60 +75,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                _sectionLabel(context, 'Account'),
-                const SizedBox(height: AppSizes.sm),
-                _card(context, [
-                  _buildListTile(
-                    context: context,
-                    icon: LucideIcons.user,
-                    title: 'Edit Profile',
-                    onTap: () =>
-                        Navigator.pushNamed(context, AppRoutes.editProfile),
-                  ),
-                  _divider(isDark),
-                  Consumer<AuthService>(
-                    builder: (context, auth, _) {
-                      return _buildListTile(
-                        context: context,
-                        icon: LucideIcons.fingerprint,
-                        title: 'Employee ID',
-                        subtitle: auth.workerId ?? 'Not Assigned',
-                        trailingIcon: LucideIcons.copy,
-                        onTap: () {
-                          if (auth.workerId != null) {
-                            Clipboard.setData(
-                                ClipboardData(text: auth.workerId!));
-                            SnackBarUtils.showInfo(
-                                'Employee ID copied to clipboard');
-                          }
-                        },
-                      );
-                    },
-                  ),
-                  _divider(isDark),
-                  _buildListTile(
-                    context: context,
-                    icon: LucideIcons.landmark,
-                    title: 'Bank / UPI Details',
-                    onTap: () =>
-                        Navigator.pushNamed(context, AppRoutes.bankDetails),
-                  ),
-                ]),
-                const SizedBox(height: AppSizes.xxl),
- 
-                _sectionLabel(context, 'Preferences'),
-                const SizedBox(height: AppSizes.sm),
-                _card(context, [
-                  _buildListTile(
-                    context: context,
-                    icon: LucideIcons.bell,
-                    title: 'Notifications',
-                    onTap: () =>
-                        Navigator.pushNamed(context, AppRoutes.notifications),
-                  ),
-                ]),
-                const SizedBox(height: AppSizes.xxl),
- 
                 _sectionLabel(context, 'Security'),
                 const SizedBox(height: AppSizes.sm),
                 Consumer<SecurityService>(
@@ -277,39 +183,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 _card(context, [
                   _buildListTile(
                     context: context,
-                    icon: LucideIcons.helpCircle,
-                    title: 'Help Center',
-                    onTap: () => Navigator.pushNamed(context, AppRoutes.help),
-                  ),
-                  _divider(isDark),
-                  _buildListTile(
-                    context: context,
-                    icon: LucideIcons.messageSquare,
-                    title: 'FAQs',
-                    onTap: () => Navigator.pushNamed(context, AppRoutes.help),
-                  ),
-                  _divider(isDark),
-                  _buildListTile(
-                    context: context,
                     icon: LucideIcons.star,
                     title: 'Rate the App',
                     onTap: _openPlayStore,
-                  ),
-                  _divider(isDark),
-                  _buildListTile(
-                    context: context,
-                    icon: LucideIcons.shield,
-                    title: 'Privacy Policy',
-                    onTap: () =>
-                        Navigator.pushNamed(context, AppRoutes.privacyPolicy),
-                  ),
-                  _divider(isDark),
-                  _buildListTile(
-                    context: context,
-                    icon: LucideIcons.fileText,
-                    title: 'Terms of Service',
-                    onTap: () =>
-                        Navigator.pushNamed(context, AppRoutes.termsOfService),
                   ),
                   _divider(isDark),
                   _buildListTile(
@@ -322,33 +198,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     onTap: _requestAccountDeletion,
                   ),
                 ]),
-                const SizedBox(height: AppSizes.xxxl),
- 
-                _card(
-                  context,
-                  [
-                    ListTile(
-                      contentPadding: const EdgeInsets.symmetric(
-                          horizontal: AppSizes.lg, vertical: AppSizes.xs),
-                      leading: _iconTile(
-                        isDark: isDark,
-                        background: AppColors.error.withValues(alpha: 0.1),
-                        child: const Icon(LucideIcons.logOut,
-                            color: AppColors.error, size: 20),
-                      ),
-                      title: const Text(
-                        'Logout',
-                        style: TextStyle(
-                            color: AppColors.error,
-                            fontWeight: FontWeight.w600,
-                            fontSize: 16),
-                      ),
-                      onTap: () => _handleLogout(context),
-                    ),
-                  ],
-                  borderColor: AppColors.error.withValues(alpha: 0.25),
-                ),
- 
                 const SizedBox(height: AppSizes.xl),
                 Center(
                   child: Column(
@@ -429,8 +278,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
  
-  Widget _card(BuildContext context, List<Widget> children,
-      {Color? borderColor}) {
+  Widget _card(BuildContext context, List<Widget> children) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final radius = BorderRadius.circular(AppSizes.radiusLg);
  
@@ -454,7 +302,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         shape: RoundedRectangleBorder(
           borderRadius: radius,
           side: BorderSide(
-            color: borderColor ?? Theme.of(context).dividerColor,
+            color: Theme.of(context).dividerColor,
           ),
         ),
         child: Column(children: children),
@@ -470,7 +318,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
     Color? iconColor,
     Color? iconBackgroundColor,
     String? subtitle,
-    IconData trailingIcon = LucideIcons.chevronRight,
   }) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     return ListTile(
@@ -493,13 +340,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
         fontSize: 13,
         color: isDark ? Colors.white38 : AppColors.textMuted,
       )) : null,
-      trailing: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(trailingIcon,
-              color: isDark ? Colors.white38 : AppColors.textLight,
-              size: trailingIcon == LucideIcons.chevronRight ? 20 : 18),
-        ],
+      trailing: Icon(
+        LucideIcons.chevronRight,
+        color: isDark ? Colors.white38 : AppColors.textLight,
+        size: 20,
       ),
       onTap: onTap,
     );

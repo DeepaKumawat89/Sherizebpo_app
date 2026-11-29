@@ -164,3 +164,4 @@ class _HelpScreenState extends State<HelpScreen> with SingleTickerProviderStateM
     );
   }
 }
+
