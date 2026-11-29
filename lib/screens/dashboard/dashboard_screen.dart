@@ -97,7 +97,14 @@ class _DashboardScreenState extends State<DashboardScreen>
                         return const ApplicantHomeScreen();
                       }
  
-                      final settings = context.watch<PlatformSettingsService>();
+                      final announcement =
+                          context.select<PlatformSettingsService, String>(
+                        (settings) => settings.announcement,
+                      );
+                      final earningsSystemEnabled =
+                          context.select<PlatformSettingsService, bool>(
+                        (settings) => settings.earningsSystemEnabled,
+                      );
  
                       return CustomScrollView(
                         physics: const BouncingScrollPhysics(),
@@ -123,12 +130,11 @@ class _DashboardScreenState extends State<DashboardScreen>
                                   DailyProgressCard(uid: user.uid, targetHours: 8),
 
                                 // ── Global Announcement Banner ──
-                                if (settings.announcement.trim().isNotEmpty)
-                                  _buildAnnouncement(
-                                      settings.announcement, isDark),
+                                if (announcement.trim().isNotEmpty)
+                                  _buildAnnouncement(announcement, isDark),
  
                                 // ── Earnings Card ──
-                                if (settings.earningsSystemEnabled) ...[
+                                if (earningsSystemEnabled) ...[
                                   _buildEarningsSection(data, user.uid),
                                   const SizedBox(height: AppSizes.xxl),
                                 ],
@@ -142,7 +148,7 @@ class _DashboardScreenState extends State<DashboardScreen>
  
                                 // ── Quick Actions ──
                                 _buildQuickActions(context, data, isDark,
-                                    settings.earningsSystemEnabled),
+                                    earningsSystemEnabled),
                               ]),
                             ),
                           ),
@@ -320,40 +326,54 @@ class _DashboardScreenState extends State<DashboardScreen>
             ),
           ),
           const SizedBox(width: AppSizes.sm),
-          Container(
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppSizes.md,
-              vertical: AppSizes.sm,
-            ),
-            decoration: BoxDecoration(
-              color: (isOnline ? AppColors.success : AppColors.error)
-                  .withValues(alpha: 0.16),
-              borderRadius: BorderRadius.circular(AppSizes.radiusRound),
-              border: Border.all(
-                color: (isOnline ? AppColors.success : AppColors.error)
-                    .withValues(alpha: 0.34),
-              ),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                  width: 7,
-                  height: 7,
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 128),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerRight,
+              child: Semantics(
+                label:
+                    'Network status: ${isOnline ? 'Active' : 'Disconnected'}',
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSizes.md,
+                    vertical: AppSizes.sm,
+                  ),
                   decoration: BoxDecoration(
-                    color: isOnline ? AppColors.success : AppColors.error,
-                    shape: BoxShape.circle,
+                    color: (isOnline ? AppColors.success : AppColors.error)
+                        .withValues(alpha: 0.16),
+                    borderRadius: BorderRadius.circular(AppSizes.radiusRound),
+                    border: Border.all(
+                      color: (isOnline ? AppColors.success : AppColors.error)
+                          .withValues(alpha: 0.34),
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        width: 7,
+                        height: 7,
+                        decoration: BoxDecoration(
+                          color:
+                              isOnline ? AppColors.success : AppColors.error,
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                      const SizedBox(width: AppSizes.xs),
+                      Text(
+                        isOnline ? 'Active' : 'Disconnected',
+                        maxLines: 1,
+                        style:
+                            Theme.of(context).textTheme.labelMedium?.copyWith(
+                            color: Colors.white,
+                            fontWeight: FontWeight.w700,
+                          ),
+                      ),
+                    ],
                   ),
                 ),
-                const SizedBox(width: AppSizes.xs),
-                Text(
-                  isOnline ? 'Active' : 'Disconnected',
-                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                        color: Colors.white,
-                        fontWeight: FontWeight.w700,
-                      ),
-                ),
-              ],
+              ),
             ),
           ),
         ],
@@ -391,11 +411,15 @@ class _DashboardScreenState extends State<DashboardScreen>
                 color: Colors.white70,
               ),
               const SizedBox(width: AppSizes.sm),
-              Text(
-                currentDate,
-                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      color: Colors.white,
-                      fontWeight: FontWeight.w600,
+              Expanded(
+                child: Text(
+                  currentDate,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
               ),
             ],

@@ -209,10 +209,25 @@ class _PasscodeScreenState extends State<PasscodeScreen> {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final textTheme = Theme.of(context).textTheme;
+    final biometricsEnabled = context.select<SecurityService, bool>(
+      (security) => security.isBiometricsEnabled,
+    );
+    final isAuthenticating = context.select<SecurityService, bool>(
+      (security) => security.isAuthenticating,
+    );
+    final availablePinWidth =
+        (MediaQuery.sizeOf(context).width - (AppSizes.xl * 2))
+            .clamp(0.0, 420.0)
+            .toDouble();
+    final pinWidth =
+        ((availablePinWidth - (AppSizes.md * 3)) / 4)
+            .clamp(36.0, 62.0)
+            .toDouble();
+    final pinHeight = pinWidth < 50 ? 58.0 : 70.0;
  
     final defaultPinTheme = PinTheme(
-      width: 62,
-      height: 70,
+      width: pinWidth,
+      height: pinHeight,
       textStyle: TextStyle(
         fontSize: 26,
         color: isDark ? Colors.white : AppColors.textDark,
@@ -267,12 +282,19 @@ class _PasscodeScreenState extends State<PasscodeScreen> {
                 ),
               ),
         body: SafeArea(
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 420),
-              child: Padding(
-                padding: const EdgeInsets.all(AppSizes.xl),
-                child: Column(
+          child: LayoutBuilder(
+            builder: (context, constraints) => SingleChildScrollView(
+              padding: const EdgeInsets.all(AppSizes.xl),
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxWidth: 420,
+                    minHeight: constraints.maxHeight > (AppSizes.xl * 2)
+                        ? constraints.maxHeight - (AppSizes.xl * 2)
+                        : 0,
+                  ),
+                  child: IntrinsicHeight(
+                    child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
@@ -403,10 +425,11 @@ class _PasscodeScreenState extends State<PasscodeScreen> {
                     const SizedBox(height: AppSizes.xxl),
                     
                     // Show Biometrics Button if locked and enabled
-                    if (_currentMode == PasscodeMode.lock &&
-                        context.watch<SecurityService>().isBiometricsEnabled)
+                    if (_currentMode == PasscodeMode.lock && biometricsEnabled)
                       TextButton.icon(
-                        onPressed: _resetting || context.watch<SecurityService>().isAuthenticating ? null : _triggerBiometrics,
+                        onPressed: _resetting || isAuthenticating
+                            ? null
+                            : _triggerBiometrics,
                         icon: const Icon(Icons.fingerprint, size: 28),
                         label: const Text(
                           'Use Biometrics',
@@ -440,7 +463,9 @@ class _PasscodeScreenState extends State<PasscodeScreen> {
                           ),
                         ),
                       ),
-                  ],
+                      ],
+                    ),
+                  ),
                 ),
               ),
             ),

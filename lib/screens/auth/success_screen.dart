@@ -15,11 +15,17 @@ class SuccessScreen extends StatelessWidget {
     return Scaffold(
       backgroundColor: AppColors.background,
       body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: AppSizes.screenPaddingH),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
+        child: LayoutBuilder(
+          builder: (context, constraints) => SingleChildScrollView(
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSizes.screenPaddingH,
+            ),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minHeight: constraints.maxHeight),
+              child: IntrinsicHeight(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
               const Spacer(flex: 3),
               Center(
                 child: Container(
@@ -68,7 +74,10 @@ class SuccessScreen extends StatelessWidget {
                 },
               ),
               const SizedBox(height: AppSizes.xxxl),
-            ],
+                  ],
+                ),
+              ),
+            ),
           ),
         ),
       ),

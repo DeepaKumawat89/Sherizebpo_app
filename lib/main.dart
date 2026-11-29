@@ -21,7 +21,6 @@ import 'services/security_service.dart';
 import 'screens/settings/passcode_screen.dart';
 import 'widgets/maintenance_overlay.dart';
 import 'widgets/app_update_gate.dart';
-import 'widgets/developer_credit.dart';
 import 'widgets/no_internet_gate.dart';
 
 /// Application entry point.
@@ -346,29 +345,18 @@ class _SplashScreen extends StatelessWidget {
     return Scaffold(
       backgroundColor: AppColors.background,
       body: SafeArea(
-        child: Stack(
-          children: [
-            Center(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 48),
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 220),
-                  child: Image.asset(
-                    'assets/images/sherize_logo.png',
-                    fit: BoxFit.contain,
-                    semanticLabel: 'Sherize',
-                  ),
-                ),
+        child: Center(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 48),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 220),
+              child: Image.asset(
+                'assets/images/sherize_logo.png',
+                fit: BoxFit.contain,
+                semanticLabel: 'Sherize',
               ),
             ),
-            const Align(
-              alignment: Alignment.bottomCenter,
-              child: Padding(
-                padding: EdgeInsets.fromLTRB(24, 16, 24, 32),
-                child: DeveloperCredit(),
-              ),
-            ),
-          ],
+          ),
         ),
       ),
     );

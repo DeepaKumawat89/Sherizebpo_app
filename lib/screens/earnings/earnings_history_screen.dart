@@ -192,28 +192,31 @@ class _EarningsHistoryScreenState extends State<EarningsHistoryScreen> {
             padding: const EdgeInsets.symmetric(
               horizontal: AppSizes.screenPaddingH,
             ),
-            child: Row(
-              children: [
-                _FilterChip(
-                  label: 'All',
-                  isSelected: _filter == 'all',
-                  onTap: () => _onFilterChanged('all'),
-                ),
-                const SizedBox(width: AppSizes.sm),
-                _FilterChip(
-                  label: 'Credits',
-                  isSelected: _filter == 'credit',
-                  onTap: () => _onFilterChanged('credit'),
-                  color: AppColors.success,
-                ),
-                const SizedBox(width: AppSizes.sm),
-                _FilterChip(
-                  label: 'Debits',
-                  isSelected: _filter == 'debit',
-                  onTap: () => _onFilterChanged('debit'),
-                  color: AppColors.error,
-                ),
-              ],
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  _FilterChip(
+                    label: 'All',
+                    isSelected: _filter == 'all',
+                    onTap: () => _onFilterChanged('all'),
+                  ),
+                  const SizedBox(width: AppSizes.sm),
+                  _FilterChip(
+                    label: 'Credits',
+                    isSelected: _filter == 'credit',
+                    onTap: () => _onFilterChanged('credit'),
+                    color: AppColors.success,
+                  ),
+                  const SizedBox(width: AppSizes.sm),
+                  _FilterChip(
+                    label: 'Debits',
+                    isSelected: _filter == 'debit',
+                    onTap: () => _onFilterChanged('debit'),
+                    color: AppColors.error,
+                  ),
+                ],
+              ),
             ),
           ),
           const SizedBox(height: AppSizes.md),
@@ -539,13 +542,18 @@ class _TransactionCard extends StatelessWidget {
 
           // Amount
           const SizedBox(width: AppSizes.sm),
-          Text(
+          Flexible(
+            child: Text(
             '${isCredit ? '+' : '-'}₹${amount.abs().toStringAsFixed(2)}',
-            style: TextStyle(
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.end,
+              style: TextStyle(
               color: amountColor,
               fontWeight: FontWeight.w800,
               fontSize: 16,
               decoration: isFailed ? TextDecoration.lineThrough : null,
+              ),
             ),
           ),
         ],

@@ -385,8 +385,9 @@ class ProfileScreen extends StatelessWidget {
   }
  
   Widget _buildStatsRow(BuildContext context, num earnings) {
-    final earningsEnabled =
-        context.watch<PlatformSettingsService>().earningsSystemEnabled;
+    final earningsEnabled = context.select<PlatformSettingsService, bool>(
+      (settings) => settings.earningsSystemEnabled,
+    );
     if (!earningsEnabled) return const SizedBox.shrink();
  
     final stats = <Widget>[
@@ -400,7 +401,11 @@ class ProfileScreen extends StatelessWidget {
  
     return LayoutBuilder(
       builder: (context, constraints) {
-        final columns = constraints.maxWidth < 340 ? 2 : stats.length;
+        final columns = stats.length == 1
+            ? 1
+            : constraints.maxWidth < 340
+                ? 2
+                : stats.length;
         final spacing = AppSizes.sm * (columns - 1);
         final cardWidth = (constraints.maxWidth - spacing) / columns;
  
@@ -796,9 +801,13 @@ class ProfileHeader extends StatelessWidget {
     final topInset = MediaQuery.paddingOf(context).top;
     const toolbarHeight = 72.0;
     const lowerHeaderHeight = 64.0;
-    const profileCardHeight = 176.0;
-    const headerCardOverlap = profileCardHeight * 0.40;
-    const bodyCardHeight = profileCardHeight * 0.60;
+    final textScale =
+        (MediaQuery.textScalerOf(context).scale(14) / 14)
+            .clamp(1.0, 2.0)
+            .toDouble();
+    final profileCardHeight = 176.0 + ((textScale - 1) * 56);
+    final headerCardOverlap = profileCardHeight * 0.40;
+    final bodyCardHeight = profileCardHeight * 0.60;
     final headerHeight = topInset + toolbarHeight + lowerHeaderHeight;
 
     final avatarFallback = DecoratedBox(

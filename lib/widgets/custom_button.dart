@@ -208,11 +208,23 @@ class _CustomButtonState extends State<CustomButton>
         children: [
           Icon(widget.icon, size: AppSizes.iconMd, color: color),
           const SizedBox(width: AppSizes.sm),
-          Text(widget.label, style: textStyle),
+          Flexible(
+            child: Text(
+              widget.label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: textStyle,
+            ),
+          ),
         ],
       );
     }
 
-    return Text(widget.label, style: textStyle);
+    return Text(
+      widget.label,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: textStyle,
+    );
   }
 }

@@ -79,8 +79,9 @@ class _MyTaskCardState extends State<MyTaskCard> {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final earningsEnabled =
-        context.watch<PlatformSettingsService>().earningsSystemEnabled;
+    final earningsEnabled = context.select<PlatformSettingsService, bool>(
+      (settings) => settings.earningsSystemEnabled,
+    );
     final title = widget.data['title'] ?? 'Task';
     final status = (widget.data['status'] ?? 'active').toString().toLowerCase();
     final hasTat = widget.data['tatDeadline'] != null;
@@ -174,15 +175,19 @@ class _MyTaskCardState extends State<MyTaskCard> {
                       color: tatColor,
                     ),
                     const SizedBox(width: 8),
-                    Text(
-                      isActuallyOverdue
-                          ? 'TAT Overdue!'
-                          : 'TAT: ${_formatDuration(_timeRemaining)} remaining',
-                      style: TextStyle(
-                        color: tatColor,
-                        fontSize: 13,
-                        fontWeight: FontWeight.w700,
-                        fontFeatures: const [FontFeature.tabularFigures()],
+                    Expanded(
+                      child: Text(
+                        isActuallyOverdue
+                            ? 'TAT Overdue!'
+                            : 'TAT: ${_formatDuration(_timeRemaining)} remaining',
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: tatColor,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
                       ),
                     ),
                   ],

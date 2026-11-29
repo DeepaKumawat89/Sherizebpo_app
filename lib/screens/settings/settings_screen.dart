@@ -18,7 +18,7 @@ class SettingsScreen extends StatefulWidget {
   @override
   State<SettingsScreen> createState() => _SettingsScreenState();
 }
- 
+
 class _SettingsScreenState extends State<SettingsScreen> {
   Future<void> _openPlayStore() async {
     final uri = Uri.parse(AppConstants.playStoreUrl);
@@ -474,7 +474,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
     required VoidCallback onTap,
     Color? iconColor,
     Color? iconBackgroundColor,
-    String? trailingText,
     String? subtitle,
     IconData trailingIcon = LucideIcons.chevronRight,
   }) {
@@ -502,14 +501,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (trailingText != null) ...[
-            Text(trailingText,
-                style: TextStyle(
-                    color: isDark ? Colors.white38 : AppColors.textMuted,
-                    fontSize: 14,
-                    fontWeight: FontWeight.w500)),
-            const SizedBox(width: AppSizes.sm),
-          ],
           Icon(trailingIcon,
               color: isDark ? Colors.white38 : AppColors.textLight,
               size: trailingIcon == LucideIcons.chevronRight ? 20 : 18),
@@ -519,4 +510,3 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 }
- 

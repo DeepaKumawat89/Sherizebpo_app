@@ -188,8 +188,13 @@ class _CallScreenState extends State<CallScreen>
     return Scaffold(
       backgroundColor: const Color(0xFF0D0D0D),
       body: SafeArea(
-        child: Column(
-          children: [
+        child: LayoutBuilder(
+          builder: (context, constraints) => SingleChildScrollView(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minHeight: constraints.maxHeight),
+              child: IntrinsicHeight(
+                child: Column(
+                  children: [
             // ── Top Bar ──
             Padding(
               padding: const EdgeInsets.symmetric(
@@ -292,12 +297,18 @@ class _CallScreenState extends State<CallScreen>
             const SizedBox(height: AppSizes.xl),
 
             // ── Contact Name ──
-            Text(
-              widget.leadName ?? 'Unknown',
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: 26,
-                fontWeight: FontWeight.w700,
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: AppSizes.xl),
+              child: Text(
+                widget.leadName ?? 'Unknown',
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 26,
+                  fontWeight: FontWeight.w700,
+                ),
               ),
             ),
             const SizedBox(height: 6),
@@ -312,12 +323,18 @@ class _CallScreenState extends State<CallScreen>
             ),
             if (widget.clientName != null) ...[
               const SizedBox(height: 4),
-              Text(
-                widget.clientName!,
-                style: TextStyle(
-                  color: Colors.white.withValues(alpha: 0.35),
-                  fontSize: 13,
-                  fontWeight: FontWeight.w500,
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: AppSizes.xl),
+                child: Text(
+                  widget.clientName!,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: Colors.white.withValues(alpha: 0.35),
+                    fontSize: 13,
+                    fontWeight: FontWeight.w500,
+                  ),
                 ),
               ),
             ],
@@ -365,7 +382,11 @@ class _CallScreenState extends State<CallScreen>
             _buildActionButtons(),
 
             const SizedBox(height: AppSizes.xxxl),
-          ],
+                  ],
+                ),
+              ),
+            ),
+          ),
         ),
       ),
     );
@@ -562,9 +583,10 @@ class _CallScreenState extends State<CallScreen>
             // Return with result
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: AppSizes.xxxl),
-              child: SizedBox(
-                width: double.infinity,
-                height: AppSizes.buttonHeight,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(
+                  minHeight: AppSizes.buttonHeight,
+                ),
                 child: ElevatedButton.icon(
                   onPressed: _returnWithResult,
                   icon: const Icon(LucideIcons.checkCircle, size: 20),
@@ -613,20 +635,4 @@ class _CallScreenState extends State<CallScreen>
         return const SizedBox.shrink();
     }
   }
-}
-
-/// Custom AnimatedBuilder that works like AnimatedBuilder
-class AnimatedBuilder extends AnimatedWidget {
-  final Widget Function(BuildContext context, Widget? child) builder;
-  final Widget? child;
-
-  const AnimatedBuilder({
-    Key? key,
-    required Animation<double> animation,
-    required this.builder,
-    this.child,
-  }) : super(key: key, listenable: animation);
-
-  @override
-  Widget build(BuildContext context) => builder(context, child);
 }
