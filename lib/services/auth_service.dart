@@ -101,6 +101,14 @@ class AuthService extends ChangeNotifier {
   bool get onboardingComplete => _onboardingComplete;
   bool get isInitialized => _isInitialized;
 
+  Future<void> completeOnboarding() async {
+    if (_onboardingComplete) return;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(AppConstants.onboardingKey, true);
+    _onboardingComplete = true;
+    notifyListeners();
+  }
+
   // ─── Initialise from local storage & Firebase ──────────────────
   Future<void> init() async {
     if (_initializing) return;

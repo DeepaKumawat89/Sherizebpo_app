@@ -40,6 +40,7 @@ class _DashboardScreenState extends State<DashboardScreen>
   late Animation<double> _fadeAnim;
   bool _handlingLocation = false;
   bool _requestedLocationPermission = false;
+  bool _requestedLocationService = false;
  
   @override
   void initState() {
@@ -76,6 +77,12 @@ class _DashboardScreenState extends State<DashboardScreen>
         await location.requestForegroundPermission();
         readiness = location.readiness;
         if (readiness == null || !readiness.permissionGranted) return;
+      }
+
+      if (!readiness.serviceEnabled && !_requestedLocationService) {
+        _requestedLocationService = true;
+        await location.requestDeviceLocationService();
+        await location.checkReadiness();
       }
     } catch (error) {
       debugPrint('Unable to check location readiness: $error');

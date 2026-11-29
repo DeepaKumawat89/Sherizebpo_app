@@ -1,22 +1,18 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:flutter/foundation.dart' show ChangeNotifier, kIsWeb;
+import 'package:flutter/foundation.dart'
+    show ChangeNotifier, TargetPlatform, defaultTargetPlatform, kIsWeb;
+import 'package:flutter/services.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:http/http.dart' as http;
 
 import '../models/work_session.dart';
 
 class AttendanceLocationException implements Exception {
-  const AttendanceLocationException(
-    this.message, {
-    this.settingsAvailable = false,
-    this.openDeviceSettings = false,
-  });
+  const AttendanceLocationException(this.message);
 
   final String message;
-  final bool settingsAvailable;
-  final bool openDeviceSettings;
 
   @override
   String toString() => message;
@@ -47,6 +43,8 @@ class AttendanceLocationService extends ChangeNotifier {
 
   final http.Client _client;
   final bool _ownsClient;
+  static const MethodChannel _androidLocationSettings =
+      MethodChannel('in.sherize.app/location_settings');
   AttendanceLocationReadiness? _readiness;
   Future<AttendanceLocationReadiness>? _readinessCheck;
   bool _isChecking = false;
@@ -118,27 +116,30 @@ class AttendanceLocationService extends ChangeNotifier {
     }
   }
 
-  Future<void> openAppSettings() async {
-    if (_isActionRunning) return;
+  /// Requests Android's native, in-app location-settings resolution dialog.
+  /// Returns false when the platform cannot offer that dialog. It never opens
+  /// the Settings app.
+  Future<bool> requestDeviceLocationService() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return false;
+    if (_isActionRunning) return false;
     _isActionRunning = true;
     notifyListeners();
     try {
-      await Geolocator.openAppSettings();
+      return await _androidLocationSettings.invokeMethod<bool>(
+            'requestLocationService',
+          ) ??
+          false;
+    } on MissingPluginException {
+      return false;
+    } on PlatformException {
+      return false;
     } finally {
-      _isActionRunning = false;
-      notifyListeners();
-    }
-  }
-
-  Future<void> openLocationSettings() async {
-    if (_isActionRunning) return;
-    _isActionRunning = true;
-    notifyListeners();
-    try {
-      await Geolocator.openLocationSettings();
-    } finally {
-      _isActionRunning = false;
-      notifyListeners();
+      try {
+        await checkReadiness();
+      } finally {
+        _isActionRunning = false;
+        notifyListeners();
+      }
     }
   }
 
@@ -150,8 +151,6 @@ class AttendanceLocationService extends ChangeNotifier {
     if (!readiness.serviceEnabled) {
       throw const AttendanceLocationException(
         'Turn on device Location to record this attendance location.',
-        settingsAvailable: true,
-        openDeviceSettings: true,
       );
     }
 
@@ -159,7 +158,6 @@ class AttendanceLocationService extends ChangeNotifier {
     if (permission == LocationPermission.deniedForever) {
       throw const AttendanceLocationException(
         'Location permission is blocked. Allow it in Sherize app settings.',
-        settingsAvailable: true,
       );
     }
     if (permission == LocationPermission.denied) {

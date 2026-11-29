@@ -19,8 +19,6 @@ const Color _referenceBlueViolet = Color(0xFF5144E7);
 const Color _referenceViolet = Color(0xFF675BE9);
 const Color _referenceLavenderViolet = Color(0xFF9B91F0);
 
-const String _logoAsset = 'assets/images/sherize_logo.png';
-
 const LinearGradient _indigoGradient = LinearGradient(
   begin: Alignment.topLeft,
   end: Alignment.bottomRight,
@@ -217,7 +215,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     flex: 6,
                     child: SafeArea(
                       left: false,
-                      child: _buildFormPane(compact: false, showBadge: false),
+                      child: _buildFormPane(compact: false),
                     ),
                   ),
                 ],
@@ -230,7 +228,7 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   /// White, card-free column: heading → tabs → form → links.
-  Widget _buildFormPane({required bool compact, bool showBadge = true}) {
+  Widget _buildFormPane({required bool compact}) {
     final textTheme = Theme.of(context).textTheme;
     final hPad = compact ? AppSizes.base : AppSizes.screenPaddingH;
 
@@ -252,13 +250,11 @@ class _LoginScreenState extends State<LoginScreen> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  if (showBadge) ...[
-                    const Align(
-                      alignment: Alignment.centerLeft,
-                      child: _LogoBadge(),
-                    ),
-                    const SizedBox(height: 28),
-                  ],
+                  const Align(
+                    alignment: Alignment.centerLeft,
+                    child: _IconChip(icon: LucideIcons.logIn),
+                  ),
+                  const SizedBox(height: 24),
                   Text(
                     _title,
                     style: textTheme.headlineMedium?.copyWith(
@@ -489,35 +485,23 @@ class _LoginScreenState extends State<LoginScreen> {
 
 // ─── Presentational widgets ───────────────────────────────────────────────────
 
-/// Small rounded indigo square holding the logo (mobile only).
-class _LogoBadge extends StatelessWidget {
-  const _LogoBadge();
+/// Small lavender-tinted icon square above the title.
+class _IconChip extends StatelessWidget {
+  const _IconChip({required this.icon});
+
+  final IconData icon;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: 64,
-      height: 64,
-      clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(
-        gradient: _indigoGradient,
-        borderRadius: BorderRadius.circular(18),
-        boxShadow: [
-          BoxShadow(
-            color: _referenceDeepIndigo.withValues(alpha: 0.28),
-            blurRadius: 16,
-            offset: const Offset(0, 6),
-          ),
-        ],
-      ),
-      // The logo asset carries transparent padding; scale it up to fill.
-      child: Transform.scale(
-        scale: 1.35,
-        child: Image.asset(
-          _logoAsset,
-          fit: BoxFit.contain,
-          semanticLabel: 'Sherize',
+    return ExcludeSemantics(
+      child: Container(
+        width: 56,
+        height: 56,
+        decoration: BoxDecoration(
+          color: _referenceLavenderViolet.withValues(alpha: 0.16),
+          borderRadius: BorderRadius.circular(16),
         ),
+        child: Icon(icon, size: 26, color: _referenceDeepIndigo),
       ),
     );
   }
@@ -557,12 +541,21 @@ class _BrandPanel extends StatelessWidget {
                 mainAxisAlignment: MainAxisAlignment.center,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Image.asset(
-                    _logoAsset,
-                    width: 160,
-                    height: 160,
-                    fit: BoxFit.contain,
-                    semanticLabel: 'Sherize',
+                  Container(
+                    width: 88,
+                    height: 88,
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(24),
+                      border: Border.all(
+                        color: Colors.white.withValues(alpha: 0.18),
+                      ),
+                    ),
+                    child: const Icon(
+                      LucideIcons.logIn,
+                      size: 40,
+                      color: Colors.white,
+                    ),
                   ),
                   const SizedBox(height: AppSizes.lg),
                   Text(

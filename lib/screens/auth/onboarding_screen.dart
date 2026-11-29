@@ -3,9 +3,11 @@ import 'dart:async';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:lucide_icons/lucide_icons.dart';
+import 'package:provider/provider.dart';
 import 'package:video_player/video_player.dart';
 import '../../core/constants/constants.dart';
 import '../../routes.dart';
+import '../../services/auth_service.dart';
  
 /// Onboarding Screen — First screen shown to new users.
 class OnboardingScreen extends StatefulWidget {
@@ -34,6 +36,16 @@ class _OnboardingScreenState extends State<OnboardingScreen>
   ModalRoute<void>? _route;
  
   static const _assetName = 'assets/plant_growth_new.mp4';
+
+  Future<void> _getStarted() async {
+    try {
+      await context.read<AuthService>().completeOnboarding();
+    } catch (error) {
+      debugPrint('Could not persist onboarding completion: $error');
+    }
+    if (!mounted) return;
+    Navigator.of(context).pushReplacementNamed(AppRoutes.login);
+  }
  
   @override
   void initState() {
@@ -353,8 +365,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
                                 child: InkWell(
                                   borderRadius:
                                       BorderRadius.circular(AppSizes.radiusLg),
-                                  onTap: () => Navigator.of(context)
-                                      .pushReplacementNamed(AppRoutes.login),
+                                  onTap: _getStarted,
                                   child: const Row(
                                     mainAxisAlignment: MainAxisAlignment.center,
                                     children: [

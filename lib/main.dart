@@ -205,6 +205,7 @@ class _SherizeAppState extends State<SherizeApp> with WidgetsBindingObserver {
         ({
           bool developer,
           bool authenticated,
+          bool onboardingComplete,
           bool restoreFailed,
           bool admin,
           String? adminRole,
@@ -212,6 +213,7 @@ class _SherizeAppState extends State<SherizeApp> with WidgetsBindingObserver {
         })>((service) => (
           developer: service.isDeveloper,
           authenticated: service.isAuthenticated,
+          onboardingComplete: service.onboardingComplete,
           restoreFailed: service.sessionRestoreFailed,
           admin: service.isAdmin,
           adminRole: service.activeAdminRole,
@@ -275,23 +277,23 @@ class _SherizeAppState extends State<SherizeApp> with WidgetsBindingObserver {
   /// Returns the correct initial screen based on auth state.
   ///
   /// Priority:
-  ///  1. Authenticated employees pass through the setup verification gate.
-  ///     Admin and developer users go directly to their dashboards.
-  ///  2. Unauthenticated users go directly to login.
+  ///  1. Restored authenticated sessions go directly to their dashboard.
+  ///  2. First-time unauthenticated users see onboarding.
+  ///  3. Returning unauthenticated users go directly to login.
   Widget _buildInitialScreen(
     AuthService auth,
     ({
       bool developer,
       bool authenticated,
+      bool onboardingComplete,
       bool restoreFailed,
       bool admin,
       String? adminRole,
       String role,
     }) routingState,
   ) {
-    // Firebase Auth persists the session on device. Restored employees still
-    // pass through the verification gate so incomplete setup resumes before
-    // Dashboard is shown. Privileged workspaces keep their existing routing.
+    // Firebase Auth persists the session on device, so startup-authenticated
+    // users are restored directly into their workspace.
     if (routingState.developer) {
       return const _RouteRedirect(route: AppRoutes.devDashboard);
     }
@@ -309,13 +311,13 @@ class _SherizeAppState extends State<SherizeApp> with WidgetsBindingObserver {
         return _RouteRedirect(route: AppRoutes.adminDashboard,
             arguments: routingState.adminRole);
       }
-      final role = routingState.role.trim().toLowerCase();
-      if (role == 'worker' || role == 'employee') {
-        return const _RouteRedirect(route: AppRoutes.verifyGate);
-      }
       return const _RouteRedirect(route: AppRoutes.dashboard);
     }
-    return const _RouteRedirect(route: AppRoutes.login);
+    return _RouteRedirect(
+      route: routingState.onboardingComplete
+          ? AppRoutes.login
+          : AppRoutes.onboarding,
+    );
   }
 }
 

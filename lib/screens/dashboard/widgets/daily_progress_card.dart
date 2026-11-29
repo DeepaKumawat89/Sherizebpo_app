@@ -296,14 +296,6 @@ class _DailyProgressCardState extends State<DailyProgressCard>
           content: Text(
             '${error.message} $actionLabel was not saved. Please retry.',
           ),
-          action: error.settingsAvailable
-              ? SnackBarAction(
-                  label: 'Settings',
-                  onPressed: () => unawaited(
-                    _openAttendanceLocationSettings(error),
-                  ),
-                )
-              : null,
         ));
       }
       return null;
@@ -319,25 +311,6 @@ class _DailyProgressCardState extends State<DailyProgressCard>
         ));
       }
       return null;
-    }
-  }
-
-  Future<void> _openAttendanceLocationSettings(
-    AttendanceLocationException error,
-  ) async {
-    final location = context.read<AttendanceLocationService>();
-    try {
-      if (error.openDeviceSettings) {
-        await location.openLocationSettings();
-      } else {
-        await location.openAppSettings();
-      }
-    } catch (_) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-          content: Text('Could not open location settings. Please retry.'),
-        ));
-      }
     }
   }
 
@@ -802,8 +775,24 @@ class _DailyProgressCardState extends State<DailyProgressCard>
  
   Widget _actions(WorkSession s, Duration worked) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final locationReady =
-        context.watch<AttendanceLocationService>().isReady;
+    final locationService = context.watch<AttendanceLocationService>();
+    final locationReady = locationService.isReady;
+
+    String locationStatus() {
+      final readiness = locationService.readiness;
+      if (locationService.isChecking || locationService.isActionRunning) {
+        return 'Checking location...';
+      }
+      if (readiness == null) return 'Location status is unavailable.';
+      if (readiness.permissionBlocked) {
+        return 'Location permission is blocked.';
+      }
+      if (!readiness.permissionGranted) {
+        return 'Location permission is required.';
+      }
+      if (!readiness.serviceEnabled) return 'Device location is off.';
+      return '';
+    }
  
     Widget endButton() => SizedBox(
           width: double.infinity,
@@ -835,13 +824,30 @@ class _DailyProgressCardState extends State<DailyProgressCard>
  
     switch (s.status) {
       case WorkStatus.idle:
-        return _GradientButton(
-          label: 'Check In',
-          icon: LucideIcons.play,
-          gradient: AppDecorations.primaryGradient,
-          shadowColor: AppColors.primary,
-          loading: _busy,
-          onTap: locationReady ? _confirmStart : null,
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _GradientButton(
+              label: 'Check In',
+              icon: LucideIcons.play,
+              gradient: AppDecorations.primaryGradient,
+              shadowColor: AppColors.primary,
+              loading: _busy,
+              onTap: locationReady ? _confirmStart : null,
+            ),
+            if (!locationReady) ...[
+              const SizedBox(height: 8),
+              Text(
+                locationStatus(),
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: isDark ? Colors.white60 : AppColors.textMuted,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ],
         );
       case WorkStatus.active:
         return actionPair(
