@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show ChangeNotifier, kIsWeb;
 import 'package:geolocator/geolocator.dart';
 import 'package:http/http.dart' as http;
 
@@ -22,25 +22,132 @@ class AttendanceLocationException implements Exception {
   String toString() => message;
 }
 
+class AttendanceLocationReadiness {
+  const AttendanceLocationReadiness({
+    required this.permission,
+    required this.serviceEnabled,
+  });
+
+  final LocationPermission permission;
+  final bool serviceEnabled;
+
+  bool get permissionGranted =>
+      permission == LocationPermission.whileInUse ||
+      permission == LocationPermission.always;
+  bool get permissionBlocked => permission == LocationPermission.deniedForever;
+  bool get ready => permissionGranted && serviceEnabled;
+}
+
 /// Obtains one new position for an employee-initiated attendance event.
 /// It never reads a cached/previous attendance location.
-class AttendanceLocationService {
+class AttendanceLocationService extends ChangeNotifier {
   AttendanceLocationService({http.Client? client})
       : _client = client ?? http.Client(),
         _ownsClient = client == null;
 
   final http.Client _client;
   final bool _ownsClient;
+  AttendanceLocationReadiness? _readiness;
+  Future<AttendanceLocationReadiness>? _readinessCheck;
+  bool _isChecking = false;
+  bool _isActionRunning = false;
 
-  void close() {
+  AttendanceLocationReadiness? get readiness => _readiness;
+  bool get isChecking => _isChecking;
+  bool get isActionRunning => _isActionRunning;
+  bool get isReady => _readiness?.ready ?? false;
+
+  @override
+  void dispose() {
     if (_ownsClient) _client.close();
+    super.dispose();
+  }
+
+  /// Reads permission and device-service state without prompting for
+  /// permission or obtaining a position.
+  Future<AttendanceLocationReadiness> checkReadiness() {
+    final pending = _readinessCheck;
+    if (pending != null) return pending;
+
+    _isChecking = true;
+    notifyListeners();
+    final check = _performReadinessCheck();
+    _readinessCheck = check;
+    return check;
+  }
+
+  Future<AttendanceLocationReadiness> _performReadinessCheck() async {
+    try {
+      final value = await _readReadiness();
+      _readiness = value;
+      return value;
+    } catch (_) {
+      _readiness = null;
+      rethrow;
+    } finally {
+      _readinessCheck = null;
+      _isChecking = false;
+      notifyListeners();
+    }
+  }
+
+  Future<AttendanceLocationReadiness> _readReadiness() async {
+    final permission = await Geolocator.checkPermission();
+    final serviceEnabled = await Geolocator.isLocationServiceEnabled();
+    return AttendanceLocationReadiness(
+      permission: permission,
+      serviceEnabled: serviceEnabled,
+    );
+  }
+
+  Future<void> requestForegroundPermission() async {
+    if (_isActionRunning) return;
+    _isActionRunning = true;
+    notifyListeners();
+    try {
+      final current = await Geolocator.checkPermission();
+      if (current != LocationPermission.deniedForever &&
+          current != LocationPermission.whileInUse &&
+          current != LocationPermission.always) {
+        await Geolocator.requestPermission();
+      }
+      await checkReadiness();
+    } finally {
+      _isActionRunning = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> openAppSettings() async {
+    if (_isActionRunning) return;
+    _isActionRunning = true;
+    notifyListeners();
+    try {
+      await Geolocator.openAppSettings();
+    } finally {
+      _isActionRunning = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> openLocationSettings() async {
+    if (_isActionRunning) return;
+    _isActionRunning = true;
+    notifyListeners();
+    try {
+      await Geolocator.openLocationSettings();
+    } finally {
+      _isActionRunning = false;
+      notifyListeners();
+    }
   }
 
   /// Checks only the GPS service and foreground permission. This is safe to
   /// call when the employee dashboard is restored because it does not obtain
   /// or persist a position.
   Future<void> ensureForegroundReady() async {
-    if (!await Geolocator.isLocationServiceEnabled()) {
+    final readiness = await checkReadiness();
+    if (!readiness.serviceEnabled) {
       throw const AttendanceLocationException(
         'Turn on device Location to record this attendance location.',
         settingsAvailable: true,
@@ -48,11 +155,7 @@ class AttendanceLocationService {
       );
     }
 
-    var permission = await Geolocator.checkPermission();
-    if (permission == LocationPermission.denied ||
-        permission == LocationPermission.unableToDetermine) {
-      permission = await Geolocator.requestPermission();
-    }
+    final permission = readiness.permission;
     if (permission == LocationPermission.deniedForever) {
       throw const AttendanceLocationException(
         'Location permission is blocked. Allow it in Sherize app settings.',

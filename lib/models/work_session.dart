@@ -180,8 +180,6 @@ class WorkSession {
   final DateTime? endedAt;
   final List<WorkSegment> segments;
   final List<WorkSessionEvent> events;
-  final String progressNote;
-  final int progressPercent;
  
   const WorkSession({
     required this.id,
@@ -192,8 +190,6 @@ class WorkSession {
     this.events = const [],
     this.startedAt,
     this.endedAt,
-    this.progressNote = '',
-    this.progressPercent = 0,
   });
  
   factory WorkSession.empty(String uid, String date) => WorkSession(
@@ -217,8 +213,6 @@ class WorkSession {
           .map((e) => WorkSegment.fromMap(Map<String, dynamic>.from(e)))
           .toList(),
       events: _eventsFrom(d['events']),
-      progressNote: (d['progressNote'] ?? '').toString(),
-      progressPercent: (d['progressPercent'] ?? 0) as int,
     );
   }
  

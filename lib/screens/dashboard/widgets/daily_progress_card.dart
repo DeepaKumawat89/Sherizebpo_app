@@ -5,7 +5,6 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/services.dart';
-import 'package:geolocator/geolocator.dart';
 import 'package:human_bpo/core/constants/app_colors.dart';
 import 'package:human_bpo/core/constants/app_sizes.dart';
 import 'package:human_bpo/core/theme/app_decorations.dart';
@@ -13,6 +12,7 @@ import 'package:human_bpo/models/work_session.dart';
 import 'package:human_bpo/services/attendance_location_service.dart';
 import 'package:human_bpo/services/work_session_service.dart';
 import 'package:lucide_icons/lucide_icons.dart';
+import 'package:provider/provider.dart';
  
 // Semantic colours for the session states.
 const _kWork = Color(0xFF3B82F6);
@@ -24,8 +24,11 @@ const _kDoneLight = Color(0xFF4ADE80);
  
 /// Daily time-utilization card. Place it directly below the dashboard app bar.
 class DailyProgressCard extends StatefulWidget {
-  const DailyProgressCard({Key? key, required this.uid, this.targetHours = 8})
-      : super(key: key);
+  const DailyProgressCard({
+    Key? key,
+    required this.uid,
+    this.targetHours = 8,
+  }) : super(key: key);
  
   final String uid;
   final int targetHours;
@@ -37,7 +40,6 @@ class DailyProgressCard extends StatefulWidget {
 class _DailyProgressCardState extends State<DailyProgressCard>
     with WidgetsBindingObserver {
   final _service = WorkSessionService();
-  final _attendanceLocation = AttendanceLocationService();
   late Stream<WorkSession> _stream;
   late String _streamDate;
   Timer? _ticker;
@@ -80,7 +82,6 @@ class _DailyProgressCardState extends State<DailyProgressCard>
     WidgetsBinding.instance.removeObserver(this);
     _ticker?.cancel();
     _clock.dispose();
-    _attendanceLocation.close();
     super.dispose();
   }
 
@@ -162,36 +163,126 @@ class _DailyProgressCardState extends State<DailyProgressCard>
     required String title,
     required String message,
     required String confirmLabel,
+    required IconData icon,
+    required Color accent,
+    String cancelLabel = 'Cancel',
   }) async {
     return await showDialog<bool>(
           context: context,
-          builder: (ctx) => AlertDialog(
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(20),
-            ),
-            title: Text(title),
-            content: Text(message),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(ctx, false),
-                child: const Text('Cancel'),
+          builder: (ctx) {
+            final theme = Theme.of(ctx);
+            final isDark = theme.brightness == Brightness.dark;
+            return Dialog(
+              insetPadding: const EdgeInsets.symmetric(
+                horizontal: AppSizes.base,
+                vertical: AppSizes.xl,
               ),
-              FilledButton(
-                onPressed: () => Navigator.pop(ctx, true),
-                child: Text(confirmLabel),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(AppSizes.radiusXxl),
               ),
-            ],
-          ),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 420),
+                child: SingleChildScrollView(
+                  child: Padding(
+                    padding: const EdgeInsets.all(AppSizes.xl),
+                    child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Container(
+                            width: 44,
+                            height: 44,
+                            decoration: BoxDecoration(
+                              color: accent.withValues(alpha: 0.12),
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                            child: Icon(icon, color: accent, size: 21),
+                          ),
+                          const SizedBox(width: AppSizes.md),
+                          Expanded(
+                            child: Text(
+                              title,
+                              style: theme.textTheme.titleLarge?.copyWith(
+                                fontWeight: FontWeight.w800,
+                                color: isDark
+                                    ? Colors.white
+                                    : AppColors.textDark,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: AppSizes.base),
+                      Text(
+                        message,
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          height: 1.45,
+                          color: isDark
+                              ? Colors.white70
+                              : AppColors.textBody,
+                        ),
+                      ),
+                      const SizedBox(height: AppSizes.xl),
+                      LayoutBuilder(
+                        builder: (context, constraints) {
+                          final stackButtons = constraints.maxWidth < 300 ||
+                              MediaQuery.textScalerOf(context).scale(14) > 18;
+                          final cancelButton = OutlinedButton(
+                            onPressed: () => Navigator.pop(ctx, false),
+                            style: OutlinedButton.styleFrom(
+                              minimumSize: const Size(0, 48),
+                            ),
+                            child: Text(cancelLabel),
+                          );
+                          final confirmButton = FilledButton(
+                            onPressed: () => Navigator.pop(ctx, true),
+                            style: FilledButton.styleFrom(
+                              minimumSize: const Size(0, 48),
+                              backgroundColor: accent,
+                            ),
+                            child: Text(confirmLabel),
+                          );
+                          if (stackButtons) {
+                            return Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                confirmButton,
+                                const SizedBox(height: AppSizes.sm),
+                                cancelButton,
+                              ],
+                            );
+                          }
+                          return Row(
+                            children: [
+                              Expanded(child: cancelButton),
+                              const SizedBox(width: AppSizes.sm),
+                              Expanded(child: confirmButton),
+                            ],
+                          );
+                        },
+                      ),
+                    ],
+                    ),
+                  ),
+                ),
+              ),
+            );
+          },
         ) ??
         false;
   }
 
-  Future<AttendanceLocation?> _captureRequiredEventLocation(
-    String actionLabel,
-  ) async {
+  Future<AttendanceLocation?> _captureRequiredLocation(
+    String actionLabel, {
+    bool announceAddressFallback = true,
+  }) async {
     try {
-      final location = await _attendanceLocation.capture();
-      if (location.addressUnavailable && mounted) {
+      final location =
+          await context.read<AttendanceLocationService>().capture();
+      if (announceAddressFallback && location.addressUnavailable && mounted) {
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
           content: Text(
             'Location captured, but the address is unavailable. Coordinates will still be saved.',
@@ -208,15 +299,18 @@ class _DailyProgressCardState extends State<DailyProgressCard>
           action: error.settingsAvailable
               ? SnackBarAction(
                   label: 'Settings',
-                  onPressed: error.openDeviceSettings
-                      ? Geolocator.openLocationSettings
-                      : Geolocator.openAppSettings,
+                  onPressed: () => unawaited(
+                    _openAttendanceLocationSettings(error),
+                  ),
                 )
               : null,
         ));
       }
       return null;
-    } catch (_) {
+    } catch (error, stackTrace) {
+      debugPrint(
+        '[AttendanceLocation] $actionLabel capture failed: $error\n$stackTrace',
+      );
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
           content: Text(
@@ -228,37 +322,22 @@ class _DailyProgressCardState extends State<DailyProgressCard>
     }
   }
 
-  Future<AttendanceLocation?> _captureRequiredCheckInLocation() async {
+  Future<void> _openAttendanceLocationSettings(
+    AttendanceLocationException error,
+  ) async {
+    final location = context.read<AttendanceLocationService>();
     try {
-      final location = await _attendanceLocation.capture();
-      return location;
-    } on AttendanceLocationException catch (error) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text('${error.message} Check-in was not saved. Please retry.'),
-          action: error.settingsAvailable
-              ? SnackBarAction(
-                  label: 'Settings',
-                  onPressed: error.openDeviceSettings
-                      ? Geolocator.openLocationSettings
-                      : Geolocator.openAppSettings,
-                )
-              : null,
-        ));
+      if (error.openDeviceSettings) {
+        await location.openLocationSettings();
+      } else {
+        await location.openAppSettings();
       }
-      return null;
-    } catch (error, stackTrace) {
-      debugPrint(
-        '[AttendanceLocation] Required check-in capture failed: $error\n$stackTrace',
-      );
+    } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-          content: Text(
-            'A fresh location is unavailable. Check-in was not saved. Check GPS and retry.',
-          ),
+          content: Text('Could not open location settings. Please retry.'),
         ));
       }
-      return null;
     }
   }
 
@@ -268,11 +347,16 @@ class _DailyProgressCardState extends State<DailyProgressCard>
       message:
           'Your current location and address will be captured and saved for this check-in.',
       confirmLabel: 'Check In',
+      icon: LucideIcons.mapPin,
+      accent: AppColors.primary,
     );
     if (!confirmed) return;
     await _run(() async {
       final occurredAt = DateTime.now();
-      final eventLocation = await _captureRequiredCheckInLocation();
+      final eventLocation = await _captureRequiredLocation(
+        'Check-in',
+        announceAddressFallback: false,
+      );
       if (eventLocation == null) return;
       try {
         await _service.start(
@@ -308,12 +392,14 @@ class _DailyProgressCardState extends State<DailyProgressCard>
       title: 'Take a break?',
       message: 'Your break start time will be recorded. The daily goal timer will keep running.',
       confirmLabel: 'Take Break',
+      icon: LucideIcons.pause,
+      accent: _kBreak,
     );
     if (ok) {
       await _run(() async {
         final occurredAt = DateTime.now();
         final eventLocation =
-            await _captureRequiredEventLocation('Break start');
+            await _captureRequiredLocation('Break start');
         if (eventLocation == null) return;
         await _service.startBreak(
           widget.uid,
@@ -325,9 +411,18 @@ class _DailyProgressCardState extends State<DailyProgressCard>
   }
 
   Future<void> _resumeWork() async {
+    final confirmed = await _confirm(
+      title: 'Resume work?',
+      message:
+          'Your current location will be captured and your work timer will resume.',
+      confirmLabel: 'Resume Work',
+      icon: LucideIcons.play,
+      accent: AppColors.primary,
+    );
+    if (!confirmed) return;
     await _run(() async {
       final occurredAt = DateTime.now();
-      final eventLocation = await _captureRequiredEventLocation('Resume');
+      final eventLocation = await _captureRequiredLocation('Resume');
       if (eventLocation == null) return;
       await _service.resume(
         widget.uid,
@@ -340,30 +435,19 @@ class _DailyProgressCardState extends State<DailyProgressCard>
   // ── dialogs / sheets ───────────────────────────────────────
   Future<void> _confirmEnd(WorkSession s) async {
     final worked = s.workedAt(DateTime.now());
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        shape:
-            RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: const Text('End your day?'),
-        content: Text(
-          'You have worked ${_hm(worked)} today. '
+    final ok = await _confirm(
+      title: 'End your day?',
+      message: 'You have worked ${_hm(worked)} today. '
           'You will not be able to restart the timer after ending.',
-        ),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Keep working')),
-          FilledButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('End Day')),
-        ],
-      ),
+      confirmLabel: 'End Day',
+      cancelLabel: 'Keep Working',
+      icon: LucideIcons.flag,
+      accent: AppColors.error,
     );
-    if (ok == true) {
+    if (ok) {
       await _run(() async {
         final occurredAt = DateTime.now();
-        final eventLocation = await _captureRequiredEventLocation('Check-out');
+        final eventLocation = await _captureRequiredLocation('Check-out');
         if (eventLocation == null) return;
         await _service.endDay(
           widget.uid,
@@ -372,138 +456,6 @@ class _DailyProgressCardState extends State<DailyProgressCard>
         );
       });
     }
-  }
- 
-  Future<void> _openProgressSheet(WorkSession s) async {
-    final noteCtrl = TextEditingController(text: s.progressNote);
-    double percent = s.progressPercent.toDouble();
-    final isDark = Theme.of(context).brightness == Brightness.dark;
- 
-    await showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      showDragHandle: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-      ),
-      builder: (ctx) => SafeArea(
-        top: false,
-        child: Padding(
-          padding: EdgeInsets.fromLTRB(
-              22, 4, 22, MediaQuery.of(ctx).viewInsets.bottom + 22),
-          child: StatefulBuilder(
-            builder: (ctx, setSheet) => SingleChildScrollView(
-              child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Container(
-                      width: 42,
-                      height: 42,
-                      decoration:
-                          AppDecorations.iconBox(color: AppColors.primary),
-                      child: const Icon(LucideIcons.target,
-                          size: 20, color: AppColors.primary),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text("Today's progress",
-                              style: Theme.of(ctx)
-                                  .textTheme
-                                  .titleMedium
-                                  ?.copyWith(fontWeight: FontWeight.w800)),
-                          Text('Log how much of your daily goal is done',
-                              style: Theme.of(ctx).textTheme.bodySmall),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 22),
-                Center(
-                  child: Text(
-                    '${percent.round()}%',
-                    style: Theme.of(ctx).textTheme.displaySmall?.copyWith(
-                          fontWeight: FontWeight.w800,
-                          color: AppColors.primary,
-                        ),
-                  ),
-                ),
-                SliderTheme(
-                  data: SliderTheme.of(ctx).copyWith(
-                    trackHeight: 8,
-                    thumbShape:
-                        const RoundSliderThumbShape(enabledThumbRadius: 11),
-                    overlayShape:
-                        const RoundSliderOverlayShape(overlayRadius: 22),
-                  ),
-                  child: Slider(
-                    value: percent,
-                    min: 0,
-                    max: 100,
-                    divisions: 20,
-                    onChanged: (v) => setSheet(() => percent = v),
-                  ),
-                ),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    for (final p in const [0, 25, 50, 75, 100])
-                      ChoiceChip(
-                        label: Text('$p%'),
-                        selected: percent.round() == p,
-                        onSelected: (_) {
-                          HapticFeedback.selectionClick();
-                          setSheet(() => percent = p.toDouble());
-                        },
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 18),
-                TextField(
-                  controller: noteCtrl,
-                  maxLines: 4,
-                  minLines: 3,
-                  maxLength: 300,
-                  textCapitalization: TextCapitalization.sentences,
-                  decoration: InputDecoration(
-                    hintText: 'What did you work on today?',
-                    filled: true,
-                    fillColor: isDark
-                        ? Colors.white.withValues(alpha: 0.06)
-                        : Colors.black.withValues(alpha: 0.04),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(16),
-                      borderSide: BorderSide.none,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 10),
-                _GradientButton(
-                  label: 'Save progress',
-                  icon: LucideIcons.check,
-                  gradient: AppDecorations.primaryGradient,
-                  shadowColor: AppColors.primary,
-                  onTap: () async {
-                    Navigator.pop(ctx);
-                    await _run(() => _service.saveProgress(widget.uid,
-                        note: noteCtrl.text, percent: percent.round()));
-                  },
-                ),
-              ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-    noteCtrl.dispose();
   }
  
   // ── build ──────────────────────────────────────────────────
@@ -576,10 +528,6 @@ class _DailyProgressCardState extends State<DailyProgressCard>
                       s,
                       s.workedAt(s.endedAt ?? _clock.value),
                     ),
-                    if (s.status != WorkStatus.idle) ...[
-                      const SizedBox(height: 14),
-                      _progressTile(s, isDark),
-                    ],
                   ],
                 ),
               ),
@@ -854,12 +802,16 @@ class _DailyProgressCardState extends State<DailyProgressCard>
  
   Widget _actions(WorkSession s, Duration worked) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final locationReady =
+        context.watch<AttendanceLocationService>().isReady;
  
     Widget endButton() => SizedBox(
+          width: double.infinity,
           height: 50,
           child: OutlinedButton.icon(
             onPressed: _busy ? null : () => _confirmEnd(s),
             style: OutlinedButton.styleFrom(
+              padding: const EdgeInsets.symmetric(horizontal: 8),
               shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(16)),
               side: BorderSide(
@@ -872,55 +824,49 @@ class _DailyProgressCardState extends State<DailyProgressCard>
                 style: TextStyle(fontWeight: FontWeight.w700)),
           ),
         );
+
+    Widget actionPair(Widget primary) => Row(
+          children: [
+            Expanded(child: primary),
+            const SizedBox(width: 10),
+            Expanded(child: endButton()),
+          ],
+        );
  
     switch (s.status) {
       case WorkStatus.idle:
         return _GradientButton(
-          label: 'Start Day',
+          label: 'Check In',
           icon: LucideIcons.play,
           gradient: AppDecorations.primaryGradient,
           shadowColor: AppColors.primary,
           loading: _busy,
-          onTap: _confirmStart,
+          onTap: locationReady ? _confirmStart : null,
         );
       case WorkStatus.active:
-        return Row(
-          children: [
-            Expanded(
-              flex: 3,
-              child: _GradientButton(
-                label: 'Take Break',
-                icon: LucideIcons.pause,
-                gradient: const LinearGradient(
-                    colors: [_kBreak, _kBreakLight],
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight),
-                shadowColor: _kBreak,
-                loading: _busy,
-                onTap: _confirmBreak,
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(flex: 2, child: endButton()),
-          ],
+        return actionPair(
+          _GradientButton(
+            label: 'Take Break',
+            icon: LucideIcons.pause,
+            gradient: const LinearGradient(
+                colors: [_kBreak, _kBreakLight],
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight),
+            shadowColor: _kBreak,
+            loading: _busy,
+            onTap: _confirmBreak,
+          ),
         );
       case WorkStatus.onBreak:
-        return Row(
-          children: [
-            Expanded(
-              flex: 3,
-              child: _GradientButton(
-                label: 'Resume Work',
-                icon: LucideIcons.play,
-                gradient: AppDecorations.primaryGradient,
-                shadowColor: AppColors.primary,
-                loading: _busy,
-                onTap: _resumeWork,
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(flex: 2, child: endButton()),
-          ],
+        return actionPair(
+          _GradientButton(
+            label: 'Resume Work',
+            icon: LucideIcons.play,
+            gradient: AppDecorations.primaryGradient,
+            shadowColor: AppColors.primary,
+            loading: _busy,
+            onTap: _resumeWork,
+          ),
         );
       case WorkStatus.ended:
         return Container(
@@ -959,101 +905,6 @@ class _DailyProgressCardState extends State<DailyProgressCard>
     }
   }
  
-  Widget _progressTile(WorkSession s, bool isDark) {
-    final hasNote = s.progressNote.isNotEmpty || s.progressPercent > 0;
-    final textMain = isDark ? Colors.white : AppColors.textDark;
-    final textSub = isDark ? Colors.white54 : AppColors.textMuted;
- 
-    return Material(
-      color: isDark
-          ? Colors.white.withValues(alpha: 0.05)
-          : AppColors.primarySoft.withValues(alpha: 0.55),
-      borderRadius: BorderRadius.circular(16),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: () => _openProgressSheet(s),
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Container(
-                    width: 36,
-                    height: 36,
-                    decoration:
-                        AppDecorations.iconBox(color: AppColors.primary),
-                    child: Icon(
-                        hasNote ? LucideIcons.edit3 : LucideIcons.plus,
-                        size: 17,
-                        color: AppColors.primary),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          hasNote ? 'Daily progress' : "Log today's progress",
-                          style: TextStyle(
-                              fontWeight: FontWeight.w800,
-                              fontSize: 13.5,
-                              color: textMain),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          s.progressNote.isNotEmpty
-                              ? s.progressNote
-                              : 'Tap to add what you worked on',
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                              fontSize: 12, height: 1.3, color: textSub),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  hasNote
-                      ? Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 10, vertical: 5),
-                          decoration: BoxDecoration(
-                            color: AppColors.primary.withValues(alpha: 0.14),
-                            borderRadius: BorderRadius.circular(20),
-                          ),
-                          child: Text('${s.progressPercent}%',
-                              style: const TextStyle(
-                                  fontWeight: FontWeight.w800,
-                                  fontSize: 12,
-                                  color: AppColors.primary)),
-                        )
-                      : Icon(LucideIcons.chevronRight,
-                          size: 18, color: textSub),
-                ],
-              ),
-              if (s.progressPercent > 0) ...[
-                const SizedBox(height: 12),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(8),
-                  child: LinearProgressIndicator(
-                    value: s.progressPercent / 100,
-                    minHeight: 6,
-                    backgroundColor: isDark
-                        ? Colors.white.withValues(alpha: 0.10)
-                        : Colors.black.withValues(alpha: 0.06),
-                    valueColor:
-                        const AlwaysStoppedAnimation(AppColors.primary),
-                  ),
-                ),
-              ],
-            ],
-          ),
-        ),
-      ),
-    );
-  }
 }
  
 // ═══════════════════════════════════════════════════════════
@@ -1274,19 +1125,22 @@ class _GradientButton extends StatelessWidget {
   final IconData icon;
   final Gradient gradient;
   final Color shadowColor;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
   final bool loading;
  
   @override
   Widget build(BuildContext context) {
     return Container(
+      width: double.infinity,
       height: 50,
       decoration: BoxDecoration(
         gradient: gradient,
         borderRadius: BorderRadius.circular(16),
         boxShadow: [
           BoxShadow(
-            color: shadowColor.withValues(alpha: loading ? 0.10 : 0.32),
+            color: shadowColor.withValues(
+              alpha: loading || onTap == null ? 0.10 : 0.32,
+            ),
             blurRadius: 14,
             offset: const Offset(0, 6),
           ),
@@ -1305,18 +1159,21 @@ class _GradientButton extends StatelessWidget {
                     child: CircularProgressIndicator(
                         strokeWidth: 2.4, color: Colors.white),
                   )
-                : Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(icon, size: 17, color: Colors.white),
-                      const SizedBox(width: 8),
-                      Text(label,
-                          style: const TextStyle(
-                              color: Colors.white,
-                              fontWeight: FontWeight.w800,
-                              fontSize: 14.5,
-                              letterSpacing: 0.1)),
-                    ],
+                : FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(icon, size: 17, color: Colors.white),
+                        const SizedBox(width: 8),
+                        Text(label,
+                            style: const TextStyle(
+                                color: Colors.white,
+                                fontWeight: FontWeight.w800,
+                                fontSize: 14.5,
+                                letterSpacing: 0.1)),
+                      ],
+                    ),
                   ),
           ),
         ),

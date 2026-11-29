@@ -9,3 +9,4 @@ export 'verification_service.dart';
 export 'platform_settings_service.dart';
 export 'credit_config_service.dart';
 export 'network_connectivity_service.dart';
+export 'attendance_location_service.dart';

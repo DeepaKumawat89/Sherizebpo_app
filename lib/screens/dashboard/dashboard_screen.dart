@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui' as ui;
  
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -11,6 +12,7 @@ import '../../core/theme/app_decorations.dart';
 import '../../routes.dart';
 import '../../services/network_connectivity_service.dart';
 import '../../services/platform_settings_service.dart';
+import '../../services/attendance_location_service.dart';
 import '../jobs/applicant_home_screen.dart';
 import '../../widgets/earnings_card.dart';
 import '../../widgets/task_summary_card.dart';
@@ -31,15 +33,18 @@ class DashboardScreen extends StatefulWidget {
 }
  
 class _DashboardScreenState extends State<DashboardScreen>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   late int _currentTab;
   late final List<bool> _visitedTabs;
   late AnimationController _fadeCtrl;
   late Animation<double> _fadeAnim;
+  bool _handlingLocation = false;
+  bool _requestedLocationPermission = false;
  
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _currentTab = widget.initialTab;
     _visitedTabs = List<bool>.generate(3, (index) => index == _currentTab);
     _fadeCtrl = AnimationController(
@@ -48,10 +53,47 @@ class _DashboardScreenState extends State<DashboardScreen>
     );
     _fadeAnim = CurvedAnimation(parent: _fadeCtrl, curve: Curves.easeOut);
     if (_currentTab == 0) _fadeCtrl.forward();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(_handleLocationRequirement());
+    });
+  }
+
+  Future<void> _handleLocationRequirement({bool recheck = false}) async {
+    if (_handlingLocation) return;
+    _handlingLocation = true;
+    final location = context.read<AttendanceLocationService>();
+    try {
+      var readiness = location.readiness;
+      if (readiness == null || recheck) {
+        readiness = await location.checkReadiness();
+      }
+      if (readiness.ready) return;
+
+      if (!readiness.permissionGranted) {
+        if (readiness.permissionBlocked) return;
+        if (_requestedLocationPermission) return;
+        _requestedLocationPermission = true;
+        await location.requestForegroundPermission();
+        readiness = location.readiness;
+        if (readiness == null || !readiness.permissionGranted) return;
+      }
+    } catch (error) {
+      debugPrint('Unable to check location readiness: $error');
+    } finally {
+      _handlingLocation = false;
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      unawaited(_handleLocationRequirement(recheck: true));
+    }
   }
  
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _fadeCtrl.dispose();
     super.dispose();
   }
@@ -127,7 +169,10 @@ class _DashboardScreenState extends State<DashboardScreen>
                             sliver: SliverList(
                               delegate: SliverChildListDelegate([
                                   // ── Daily Work Session (time utilization) ──
-                                  DailyProgressCard(uid: user.uid, targetHours: 8),
+                                DailyProgressCard(
+                                  uid: user.uid,
+                                  targetHours: 8,
+                                ),
 
                                 // ── Global Announcement Banner ──
                                 if (announcement.trim().isNotEmpty)
@@ -171,7 +216,7 @@ class _DashboardScreenState extends State<DashboardScreen>
       bottomNavigationBar: _buildBottomNav(context),
     );
   }
- 
+
   // ═══════════════════════════════════════════════════════════
   // ANNOUNCEMENT
   // ═══════════════════════════════════════════════════════════

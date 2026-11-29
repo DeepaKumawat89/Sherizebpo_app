@@ -97,6 +97,7 @@ void main() {
           ChangeNotifierProvider(create: (_) => SecurityService()),
           ChangeNotifierProvider(create: (_) => PlatformSettingsService()),
           ChangeNotifierProvider(create: (_) => CreditConfigService()),
+          ChangeNotifierProvider(create: (_) => AttendanceLocationService()),
           ChangeNotifierProvider(
             create: (_) => NetworkConnectivityService()..start(),
           ),
@@ -142,6 +143,9 @@ class _SherizeAppState extends State<SherizeApp> with WidgetsBindingObserver {
       _network = context.read<NetworkConnectivityService>();
       _wasOnline = _network!.isOnline;
       _network!.addListener(_handleConnectivityChange);
+      if (FirebaseAuth.instance.currentUser != null) {
+        unawaited(_checkRestoredLocationSilently());
+      }
       unawaited(context.read<AuthService>().init());
       unawaited(context.read<SecurityService>().init());
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -150,6 +154,14 @@ class _SherizeAppState extends State<SherizeApp> with WidgetsBindingObserver {
         context.read<CreditConfigService>().init();
       });
     });
+  }
+
+  Future<void> _checkRestoredLocationSilently() async {
+    try {
+      await context.read<AttendanceLocationService>().checkReadiness();
+    } catch (error) {
+      debugPrint('Location readiness check deferred to dashboard: $error');
+    }
   }
 
   @override

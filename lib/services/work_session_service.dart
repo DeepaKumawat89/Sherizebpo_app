@@ -26,7 +26,7 @@ class WorkSessionService {
 
   Future<void> start(
     String uid, {
-    AttendanceLocation? location,
+    required AttendanceLocation location,
     DateTime? occurredAt,
   }) =>
       _transition(uid, 'start_day', location: location, occurredAt: occurredAt);
@@ -53,16 +53,6 @@ class WorkSessionService {
     DateTime? occurredAt,
   }) =>
       _transition(uid, 'end_day', location: location, occurredAt: occurredAt);
-
-  Future<void> saveProgress(String uid,
-      {required String note, required int percent}) {
-    final date = todayKey();
-    return _ref(uid, date).update({
-      'progressNote': note.trim(),
-      'progressPercent': percent.clamp(0, 100),
-      'updatedAt': FieldValue.serverTimestamp(),
-    });
-  }
 
   /// Applies one lifecycle event atomically in Firestore. Reading the current
   /// status inside the transaction prevents double taps and stale clients from
