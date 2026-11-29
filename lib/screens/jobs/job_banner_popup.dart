@@ -13,7 +13,23 @@ class SelectedJob {
   final String title;
 }
 
-Future<SelectedJob?> showJobBannerPopup(BuildContext context) {
+Future<SelectedJob?> showJobBannerPopup(BuildContext context) async {
+  try {
+    final available = await FirebaseFirestore.instance
+        .collection('job_postings')
+        .where('status', isEqualTo: 'open')
+        .limit(1)
+        .get();
+    if (!context.mounted ||
+        ModalRoute.of(context)?.isCurrent != true ||
+        available.docs.isEmpty) {
+      return null;
+    }
+  } catch (error) {
+    debugPrint('Unable to check job banner availability: $error');
+    return null;
+  }
+
   return showDialog<SelectedJob>(
     context: context,
     barrierDismissible: true,
@@ -107,70 +123,9 @@ class _JobBannerPopupState extends State<_JobBannerPopup> {
           maxWidth: 520,
           maxHeight: media.size.height * 0.78,
         ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              padding: const EdgeInsets.fromLTRB(20, 16, 12, 14),
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  colors: [
-                    AppColors.primaryDark,
-                    colors.primary,
-                  ],
-                ),
-              ),
-              child: Row(
-                children: [
-                  Container(
-                    width: 42,
-                    height: 42,
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.16),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: const Icon(
-                      LucideIcons.briefcase,
-                      color: Colors.white,
-                      size: 21,
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  const Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Join the Sherize team',
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontSize: 18,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                        SizedBox(height: 2),
-                        Text(
-                          'Explore our latest openings',
-                          style: TextStyle(
-                            color: Color(0xD9FFFFFF),
-                            fontSize: 13,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  IconButton(
-                    tooltip: 'Close job openings',
-                    onPressed: () => Navigator.of(context).pop(),
-                    icon: const Icon(LucideIcons.x, color: Colors.white),
-                  ),
-                ],
-              ),
-            ),
-            Flexible(
-              child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-                stream: _openings,
-                builder: (context, snapshot) {
+        child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+          stream: _openings,
+          builder: (context, snapshot) {
                   if (snapshot.connectionState == ConnectionState.waiting) {
                     _syncAutoScroll(0);
                     return const _StatusContent(
@@ -193,11 +148,10 @@ class _JobBannerPopupState extends State<_JobBannerPopup> {
                   final jobs = snapshot.data?.docs ?? [];
                   if (jobs.isEmpty) {
                     _syncAutoScroll(0);
-                    return const _StatusContent(
-                      icon: LucideIcons.briefcase,
-                      title: 'No open positions right now',
-                      message: 'Please check back again soon.',
-                    );
+                    WidgetsBinding.instance.addPostFrameCallback((_) {
+                      if (mounted) Navigator.of(context).pop();
+                    });
+                    return const SizedBox.shrink();
                   }
 
                   WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -205,38 +159,50 @@ class _JobBannerPopupState extends State<_JobBannerPopup> {
                   });
 
                   return Padding(
-                    padding: const EdgeInsets.fromLTRB(0, 18, 0, 16),
+                    padding: const EdgeInsets.fromLTRB(0, 6, 0, 16),
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Flexible(
-                          child: Listener(
-                            onPointerDown: (_) => _pauseAutoScroll(),
-                            onPointerUp: (_) => _resumeAutoScroll(),
-                            onPointerCancel: (_) => _resumeAutoScroll(),
-                            child: SizedBox(
-                              height: 310,
-                              child: PageView.builder(
-                                controller: _pageController,
-                                itemCount: jobs.length,
-                                onPageChanged: (page) =>
-                                    setState(() => _currentPage = page),
-                                itemBuilder: (context, index) {
-                                  final job = jobs[index];
-                                  return _JobBannerCard(
-                                    data: job.data(),
-                                    onApply: () {
-                                      final title =
-                                          (job.data()['title'] ?? 'Opening')
-                                              .toString();
-                                      Navigator.of(context).pop(SelectedJob(
-                                        id: job.id,
-                                        title: title,
-                                      ));
-                                    },
-                                  );
-                                },
+                        Align(
+                          alignment: Alignment.centerRight,
+                          child: Padding(
+                            padding: const EdgeInsets.only(right: 8),
+                            child: IconButton(
+                              tooltip: 'Close job openings',
+                              onPressed: () => Navigator.of(context).pop(),
+                              icon: Icon(
+                                LucideIcons.x,
+                                color: colors.onSurfaceVariant,
                               ),
+                            ),
+                          ),
+                        ),
+                        Listener(
+                          onPointerDown: (_) => _pauseAutoScroll(),
+                          onPointerUp: (_) => _resumeAutoScroll(),
+                          onPointerCancel: (_) => _resumeAutoScroll(),
+                          child: SizedBox(
+                            height: 310,
+                            child: PageView.builder(
+                              controller: _pageController,
+                              itemCount: jobs.length,
+                              onPageChanged: (page) =>
+                                  setState(() => _currentPage = page),
+                              itemBuilder: (context, index) {
+                                final job = jobs[index];
+                                return _JobBannerCard(
+                                  data: job.data(),
+                                  onApply: () {
+                                    final title =
+                                        (job.data()['title'] ?? 'Opening')
+                                            .toString();
+                                    Navigator.of(context).pop(SelectedJob(
+                                      id: job.id,
+                                      title: title,
+                                    ));
+                                  },
+                                );
+                              },
                             ),
                           ),
                         ),
@@ -269,10 +235,7 @@ class _JobBannerPopupState extends State<_JobBannerPopup> {
                       ],
                     ),
                   );
-                },
-              ),
-            ),
-          ],
+          },
         ),
       ),
     );
@@ -375,7 +338,7 @@ class _JobMeta extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 15, color: colors.primary),
+          Icon(icon, size: 15, color: colors.onSurfaceVariant),
           const SizedBox(width: 6),
           Text(text, style: const TextStyle(fontSize: 12.5)),
         ],

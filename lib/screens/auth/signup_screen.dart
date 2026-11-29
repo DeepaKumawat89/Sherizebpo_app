@@ -8,7 +8,6 @@ import 'package:provider/provider.dart';
 import '../../core/constants/constants.dart';
 import '../../routes.dart';
 import '../../services/auth_service.dart';
-import '../../widgets/developer_credit.dart';
 import '../jobs/job_banner_popup.dart';
 import '../jobs/public_jobs_screen.dart';
 import 'otp_screen.dart';
@@ -367,7 +366,6 @@ class _SignupScreenState extends State<SignupScreen> {
             ),
           ],
         ),
-        const DeveloperCredit(),
       ],
     );
   }

@@ -9,7 +9,6 @@ import '../../services/auth_service.dart';
 import '../../services/platform_settings_service.dart';
 import '../../routes.dart';
 import '../../widgets/custom_button.dart';
-import '../../widgets/developer_credit.dart';
 import 'profile_information_screen.dart';
  
 class ProfileScreen extends StatelessWidget {
@@ -535,10 +534,6 @@ class ProfileScreen extends StatelessWidget {
               fontWeight: FontWeight.w500,
               color: isDark ? Colors.white24 : AppColors.textPlaceholder,
             ),
-          ),
-          const SizedBox(height: AppSizes.md),
-          DeveloperCredit(
-            color: isDark ? Colors.white38 : AppColors.textMuted,
           ),
         ],
       ),

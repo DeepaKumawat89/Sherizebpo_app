@@ -9,7 +9,6 @@ import '../../services/auth_service.dart';
 import '../../routes.dart';
 import '../jobs/job_banner_popup.dart';
 import '../jobs/public_jobs_screen.dart';
-import '../../widgets/developer_credit.dart';
 
 // ─── Palette (unchanged) ─────────────────────────────────────────────────────
 const Color _headerIndigo = Color(0xFF6366F1);
@@ -431,7 +430,6 @@ class _LoginScreenState extends State<LoginScreen> {
             ),
           ],
         ),
-        const DeveloperCredit(),
       ],
     );
   }

@@ -9,7 +9,6 @@ import '../../core/utils/snackbar_utils.dart';
 import '../../routes.dart';
 import '../../services/auth_service.dart';
 import '../../services/security_service.dart';
-import '../../widgets/developer_credit.dart';
 import 'passcode_screen.dart';
  
 class SettingsScreen extends StatefulWidget {
@@ -370,10 +369,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           fontWeight: FontWeight.w500,
                           color: isDark ? Colors.white24 : AppColors.textLight,
                         ),
-                      ),
-                      const SizedBox(height: AppSizes.md),
-                      DeveloperCredit(
-                        color: isDark ? Colors.white38 : AppColors.textMuted,
                       ),
                     ],
                   ),
