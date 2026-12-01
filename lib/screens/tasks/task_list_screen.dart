@@ -116,7 +116,7 @@ class _TaskListScreenState extends State<TaskListScreen>
               labelColor: AppColors.primary,
               unselectedLabelColor: Colors.white70,
               overlayColor:
-                  const MaterialStatePropertyAll<Color>(Colors.transparent),
+                  const WidgetStatePropertyAll<Color>(Colors.transparent),
               labelStyle: const TextStyle(
                 fontSize: 14,
                 fontWeight: FontWeight.w700,

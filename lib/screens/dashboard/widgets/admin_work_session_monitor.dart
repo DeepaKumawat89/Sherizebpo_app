@@ -847,7 +847,7 @@ class _EmployeeSessionCard extends StatelessWidget {
                           ),
                     ),
                     const Spacer(),
-                    Text(
+                    const Text(
                       'View timeline',
                       style: TextStyle(
                         fontSize: 12,

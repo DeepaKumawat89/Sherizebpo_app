@@ -67,7 +67,7 @@ class _FaqSectionState extends State<FaqSection> {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final dividerColor = Theme.of(context).dividerColor.withValues(alpha: 0.1);
+    Theme.of(context).dividerColor.withValues(alpha: 0.1);
     final fieldBorderColor = isDark
         ? Colors.white.withValues(alpha: 0.10)
         : AppColors.textDark.withValues(alpha: 0.08);

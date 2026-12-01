@@ -63,7 +63,9 @@ class _LoginScreenState extends State<LoginScreen> {
     _jobPopupTimer = Timer(delay, () {
       if (!mounted ||
           _jobPopupShown ||
-          ModalRoute.of(context)?.isCurrent != true) return;
+          ModalRoute.of(context)?.isCurrent != true) {
+        return;
+      }
       if (_loading) {
         _scheduleJobPopup(const Duration(seconds: 1));
         return;

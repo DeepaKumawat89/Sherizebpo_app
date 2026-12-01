@@ -229,9 +229,9 @@ class AttendanceLocationService extends ChangeNotifier {
         'zoom': '18',
         'addressdetails': '1',
       });
-      final headers = kIsWeb
-          ? const {'Accept': 'application/json'}
-          : const {
+      const headers = kIsWeb
+          ? {'Accept': 'application/json'}
+          : {
               'Accept': 'application/json',
               'Accept-Language': 'en',
               'User-Agent':
@@ -318,8 +318,7 @@ class _AddressResult {
     required this.state,
     required this.postalCode,
     required this.country,
-    this.unavailable = false,
-  });
+  }) : unavailable = false;
 
   const _AddressResult.unavailable()
       : address = '',
