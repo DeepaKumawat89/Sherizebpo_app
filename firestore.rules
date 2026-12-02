@@ -726,6 +726,9 @@ service cloud.firestore {
         let segmentCount = after.segments.size();
         let beforeStatus = before.get('status', 'idle');
         return isSessionOwner()
+          && (beforeStatus != 'idle'
+            || after.status != 'active'
+            || isKycApproved())
           && (beforeStatus == 'idle'
             || after.startedAt == before.startedAt)
           && after.segments is list
@@ -770,6 +773,7 @@ service cloud.firestore {
       }
 
       allow create: if isAuthenticated()
+        && isKycApproved()
         && request.resource.data.userId == request.auth.uid
         && request.resource.data.date is string
         && sessionId == request.auth.uid + '_' + request.resource.data.date

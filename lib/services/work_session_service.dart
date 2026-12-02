@@ -64,6 +64,19 @@ class WorkSessionService {
 
     await _db.runTransaction((transaction) async {
       final snapshot = await transaction.get(ref);
+      if (action == 'start_day') {
+        final userSnapshot =
+            await transaction.get(_db.collection('users').doc(uid));
+        final userData = userSnapshot.data();
+        final kycStatus =
+            (userData?['kycStatus'] ?? userData?['kyc_status'] ?? '')
+                .toString()
+                .trim()
+                .toLowerCase();
+        if (kycStatus != 'approved' && kycStatus != 'verified') {
+          throw StateError('KYC approval is required to start work.');
+        }
+      }
       final session = snapshot.exists
           ? WorkSession.fromDoc(snapshot)
           : WorkSession.empty(uid, date);

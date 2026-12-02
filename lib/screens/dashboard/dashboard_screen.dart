@@ -15,7 +15,6 @@ import '../../services/network_connectivity_service.dart';
 import '../../services/platform_settings_service.dart';
 import '../../widgets/earnings_card.dart';
 import '../../widgets/onboarding_checklist_card.dart';
-import '../../widgets/shimmer_box.dart';
 import '../../widgets/task_summary_card.dart';
 import '../jobs/applicant_home_screen.dart';
 import '../profile/profile_screen.dart';
@@ -253,11 +252,6 @@ class _HomeTabState extends State<_HomeTab> {
     return StreamBuilder<_DocSnap>(
       stream: _userStream,
       builder: (context, snapshot) {
-        if (snapshot.connectionState == ConnectionState.waiting &&
-            !snapshot.hasData) {
-          return const _LoadingSkeleton();
-        }
-
         final data = snapshot.data?.data() ?? <String, dynamic>{};
 
         // Applicants only see job openings; the task marketplace stays locked
@@ -266,12 +260,44 @@ class _HomeTabState extends State<_HomeTab> {
           return const ApplicantHomeScreen();
         }
 
-        return _buildContent(context, data);
+        final hasKycData = snapshot.hasData && snapshot.data!.exists;
+        final kycStatus = (data['kycStatus'] ?? data['kyc_status'] ?? '')
+            .toString()
+            .trim()
+            .toLowerCase();
+        final canStartWorkSession = !snapshot.hasError &&
+            hasKycData &&
+            (kycStatus == 'approved' || kycStatus == 'verified');
+        final String? startWorkSessionStatus;
+        if (snapshot.connectionState == ConnectionState.waiting &&
+            !snapshot.hasData) {
+          startWorkSessionStatus = 'Checking KYC status...';
+        } else if (snapshot.hasError || !hasKycData) {
+          startWorkSessionStatus = 'KYC status is unavailable.';
+        } else if (canStartWorkSession) {
+          startWorkSessionStatus = null;
+        } else if (kycStatus == 'rejected') {
+          startWorkSessionStatus = 'KYC was rejected. Update it to start.';
+        } else {
+          startWorkSessionStatus = 'KYC approval is required to start.';
+        }
+
+        return _buildContent(
+          context,
+          data,
+          canStartWorkSession: canStartWorkSession,
+          startWorkSessionStatus: startWorkSessionStatus,
+        );
       },
     );
   }
 
-  Widget _buildContent(BuildContext context, _JsonMap data) {
+  Widget _buildContent(
+    BuildContext context,
+    _JsonMap data, {
+    required bool canStartWorkSession,
+    required String? startWorkSessionStatus,
+  }) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final announcement = context.select<PlatformSettingsService, String>(
       (settings) => settings.announcement,
@@ -280,11 +306,15 @@ class _HomeTabState extends State<_HomeTab> {
       (settings) => settings.earningsSystemEnabled,
     );
     final hPad = _horizontalPadding(context);
+    final primaryEmployeeId = (data['employeeId'] ?? '').toString().trim();
+    final employeeId = primaryEmployeeId.isNotEmpty
+        ? primaryEmployeeId
+        : (data['workerId'] ?? '').toString().trim();
 
     return CustomScrollView(
       physics: const BouncingScrollPhysics(),
       slivers: [
-        _DashboardAppBar(isDark: isDark),
+        _DashboardAppBar(isDark: isDark, employeeId: employeeId),
         SliverPadding(
           padding: EdgeInsets.fromLTRB(
             hPad,
@@ -294,7 +324,12 @@ class _HomeTabState extends State<_HomeTab> {
           ),
           sliver: SliverList(
             delegate: SliverChildListDelegate([
-              DailyProgressCard(uid: widget.uid, targetHours: 8),
+              DailyProgressCard(
+                uid: widget.uid,
+                targetHours: 8,
+                canStartWorkSession: canStartWorkSession,
+                startWorkSessionStatus: startWorkSessionStatus,
+              ),
               if (announcement.trim().isNotEmpty)
                 _AnnouncementBanner(
                   announcement: announcement,
@@ -359,9 +394,10 @@ const List<String> _months = [
 ];
 
 class _DashboardAppBar extends StatelessWidget {
-  const _DashboardAppBar({required this.isDark});
+  const _DashboardAppBar({required this.isDark, required this.employeeId});
 
   final bool isDark;
+  final String employeeId;
 
   @override
   Widget build(BuildContext context) {
@@ -398,16 +434,32 @@ class _DashboardAppBar extends StatelessWidget {
       title: Row(
         children: [
           Expanded(
-            child: Text(
-              'Dashboard',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                    color: Colors.white,
-                    fontSize: 23,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: -0.5,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Dashboard',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                        color: Colors.white,
+                        fontSize: 23,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: -0.5,
+                      ),
+                ),
+                if (employeeId.isNotEmpty)
+                  Text(
+                    'Employee ID: $employeeId',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                          color: Colors.white70,
+                          fontWeight: FontWeight.w600,
+                        ),
                   ),
+              ],
             ),
           ),
           const SizedBox(width: AppSizes.sm),
@@ -1092,32 +1144,4 @@ class _NavItem extends StatelessWidget {
 }
 
 // ═══════════════════════════════════════════════════════════
-// LOADING SKELETON
 // ═══════════════════════════════════════════════════════════
-class _LoadingSkeleton extends StatelessWidget {
-  const _LoadingSkeleton();
-
-  @override
-  Widget build(BuildContext context) {
-    return const SingleChildScrollView(
-      padding: EdgeInsets.all(AppSizes.screenPaddingH),
-      child: SafeArea(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            SizedBox(height: AppSizes.xl),
-            ShimmerBox(width: 120, height: 16),
-            SizedBox(height: AppSizes.sm),
-            ShimmerBox(width: 200, height: 28),
-            SizedBox(height: AppSizes.xxl),
-            ShimmerCard(height: 160),
-            SizedBox(height: AppSizes.lg),
-            ShimmerCard(height: 120),
-            SizedBox(height: AppSizes.lg),
-            ShimmerCard(height: 100),
-          ],
-        ),
-      ),
-    );
-  }
-}

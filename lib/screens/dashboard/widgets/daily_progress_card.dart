@@ -27,10 +27,14 @@ class DailyProgressCard extends StatefulWidget {
   const DailyProgressCard({
     Key? key,
     required this.uid,
+    required this.canStartWorkSession,
+    required this.startWorkSessionStatus,
     this.targetHours = 8,
   }) : super(key: key);
  
   final String uid;
+  final bool canStartWorkSession;
+  final String? startWorkSessionStatus;
   final int targetHours;
  
   @override
@@ -824,6 +828,11 @@ class _DailyProgressCardState extends State<DailyProgressCard>
  
     switch (s.status) {
       case WorkStatus.idle:
+        final startEnabled = widget.canStartWorkSession && locationReady;
+        final statusMessage = widget.canStartWorkSession
+            ? locationStatus()
+            : widget.startWorkSessionStatus ??
+                'KYC approval is required to start.';
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -833,12 +842,12 @@ class _DailyProgressCardState extends State<DailyProgressCard>
               gradient: AppDecorations.primaryGradient,
               shadowColor: AppColors.primary,
               loading: _busy,
-              onTap: locationReady ? _confirmStart : null,
+              onTap: startEnabled ? _confirmStart : null,
             ),
-            if (!locationReady) ...[
+            if (!startEnabled) ...[
               const SizedBox(height: 8),
               Text(
-                locationStatus(),
+                statusMessage,
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   color: isDark ? Colors.white60 : AppColors.textMuted,
