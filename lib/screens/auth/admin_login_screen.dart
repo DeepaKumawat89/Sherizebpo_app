@@ -11,20 +11,57 @@ import '../../services/auth_service.dart';
 import '../jobs/job_banner_popup.dart';
 import '../jobs/public_jobs_screen.dart';
 
-// ─── Palette (unchanged) ─────────────────────────────────────────────────────
+// ─── Palette & constants ─────────────────────────────────────────────────────
 const Color _headerIndigo = Color(0xFF6366F1);
 const Color _deepIndigo = Color(0xFF3C2FE3);
 const Color _indigo = Color(0xFF4638E5);
 const Color _blueViolet = Color(0xFF5144E7);
 const Color _violet = Color(0xFF675BE9);
-const Color _lavender = Color(0xFF9B91F0);
+
+// Pre-computed alpha variants (avoid per-build Color allocations).
+const Color _lavenderFill = Color(0x149B91F0); // lavender @ 0.08
+const Color _lavenderChip = Color(0x299B91F0); // lavender @ 0.16
+const Color _white08 = Color(0x14FFFFFF);
+const Color _white06 = Color(0x0FFFFFFF);
+const Color _white84 = Color(0xD6FFFFFF);
+const Color _white12 = Color(0x1FFFFFFF);
+const Color _white06Highlight = Color(0x0FFFFFFF);
 
 const String _logoAsset = 'assets/images/sherize_logo.png';
+
+const double _wideBreakpoint = 760;
+const double _compactBreakpoint = 360;
+const double _formMaxWidth = 420;
+const Duration _popupDelay = Duration(seconds: 5);
+const Duration _popupRetryDelay = Duration(seconds: 1);
 
 const LinearGradient _indigoGradient = LinearGradient(
   begin: Alignment.topLeft,
   end: Alignment.bottomRight,
   colors: [_headerIndigo, _indigo, _deepIndigo],
+);
+
+const LinearGradient _buttonGradient = LinearGradient(
+  colors: [_deepIndigo, _blueViolet, _violet],
+);
+
+// Same gradient at 0.6 alpha for the loading state.
+const LinearGradient _buttonGradientLoading = LinearGradient(
+  colors: [Color(0x993C2FE3), Color(0x995144E7), Color(0x99675BE9)],
+);
+
+const List<BoxShadow> _buttonShadow = [
+  BoxShadow(
+    color: Color(0x403C2FE3),
+    blurRadius: 16,
+    offset: Offset(0, 6),
+  ),
+];
+
+const TextStyle _fieldTextStyle = TextStyle(
+  fontSize: 15,
+  fontWeight: FontWeight.w600,
+  color: AppColors.textDark,
 );
 
 /// Admin Login Screen.
@@ -43,13 +80,10 @@ class _AdminLoginScreenState extends State<AdminLoginScreen> {
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
 
-  bool _obscurePassword = true;
   bool _isLoading = false;
   String? _errorMessage;
   Timer? _jobPopupTimer;
   bool _jobPopupShown = false;
-
-  // ─── Lifecycle & logic (behaviour unchanged) ──────────────────────────────
 
   @override
   void initState() {
@@ -57,7 +91,17 @@ class _AdminLoginScreenState extends State<AdminLoginScreen> {
     _scheduleJobPopup();
   }
 
-  void _scheduleJobPopup([Duration delay = const Duration(seconds: 5)]) {
+  @override
+  void dispose() {
+    _jobPopupTimer?.cancel();
+    _emailController.dispose();
+    _passwordController.dispose();
+    super.dispose();
+  }
+
+  // ─── Job popup ────────────────────────────────────────────────────────────
+
+  void _scheduleJobPopup([Duration delay = _popupDelay]) {
     _jobPopupTimer?.cancel();
     _jobPopupTimer = Timer(delay, () {
       if (!mounted ||
@@ -65,8 +109,9 @@ class _AdminLoginScreenState extends State<AdminLoginScreen> {
           ModalRoute.of(context)?.isCurrent != true) {
         return;
       }
+      // Don't interrupt an in-flight login; retry shortly.
       if (_isLoading) {
-        _scheduleJobPopup(const Duration(seconds: 1));
+        _scheduleJobPopup(_popupRetryDelay);
         return;
       }
       _jobPopupShown = true;
@@ -85,36 +130,30 @@ class _AdminLoginScreenState extends State<AdminLoginScreen> {
     );
   }
 
-  @override
-  void dispose() {
-    _jobPopupTimer?.cancel();
-    _emailController.dispose();
-    _passwordController.dispose();
-    super.dispose();
-  }
+  // ─── Actions ──────────────────────────────────────────────────────────────
 
   Future<void> _handleLogin() async {
-    // Clear previous error
+    if (_isLoading) return; // prevent double submit
+
     setState(() => _errorMessage = null);
-
-    // Validate form
     if (!_formKey.currentState!.validate()) return;
-
-    // Prevent double-tap
-    if (_isLoading) return;
 
     setState(() => _isLoading = true);
 
-    final authService = Provider.of<AuthService>(context, listen: false);
-    final result = await authService.adminLogin(
-      email: _emailController.text.trim(),
-      password: _passwordController.text,
-    );
+    String? error;
+    try {
+      error = await context.read<AuthService>().adminLogin(
+            email: _emailController.text.trim(),
+            password: _passwordController.text,
+          );
+    } catch (_) {
+      error = 'Something went wrong. Please try again.';
+    }
 
     if (!mounted) return;
 
-    if (result == null) {
-      // Success — go to the role picker and clear the stack.
+    if (error == null) {
+      // Success: go to the role picker and clear the stack.
       Navigator.of(context).pushNamedAndRemoveUntil(
         AppRoutes.adminRoleSelect,
         (route) => false,
@@ -122,7 +161,7 @@ class _AdminLoginScreenState extends State<AdminLoginScreen> {
     } else {
       setState(() {
         _isLoading = false;
-        _errorMessage = result;
+        _errorMessage = error;
       });
     }
   }
@@ -139,8 +178,8 @@ class _AdminLoginScreenState extends State<AdminLoginScreen> {
       backgroundColor: AppColors.surface,
       body: LayoutBuilder(
         builder: (context, constraints) {
-          final wide = constraints.maxWidth >= 760;
-          final compact = constraints.maxWidth < 360;
+          final wide = constraints.maxWidth >= _wideBreakpoint;
+          final compact = constraints.maxWidth < _compactBreakpoint;
 
           if (!wide) {
             return AnnotatedRegion<SystemUiOverlayStyle>(
@@ -169,7 +208,7 @@ class _AdminLoginScreenState extends State<AdminLoginScreen> {
     );
   }
 
-  /// White, card-free column: heading → form → back link → notice.
+  /// Card-free column: heading → form → back link → notice.
   Widget _buildFormPane({required bool compact}) {
     final textTheme = Theme.of(context).textTheme;
     final hPad = compact ? AppSizes.base : AppSizes.screenPaddingH;
@@ -187,7 +226,7 @@ class _AdminLoginScreenState extends State<AdminLoginScreen> {
           ),
           child: Center(
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 420),
+              constraints: const BoxConstraints(maxWidth: _formMaxWidth),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -271,28 +310,9 @@ class _AdminLoginScreenState extends State<AdminLoginScreen> {
             ),
           ),
           const SizedBox(height: 16),
-          TextFormField(
+          _PasswordField(
             controller: _passwordController,
-            obscureText: _obscurePassword,
-            textInputAction: TextInputAction.done,
-            onFieldSubmitted: (_) => _handleLogin(),
-            style: _fieldTextStyle,
-            decoration: _fieldDecoration(
-              label: 'Password',
-              hint: '••••••••',
-              icon: LucideIcons.lock,
-            ).copyWith(
-              suffixIcon: IconButton(
-                tooltip: _obscurePassword ? 'Show password' : 'Hide password',
-                onPressed: () =>
-                    setState(() => _obscurePassword = !_obscurePassword),
-                icon: Icon(
-                  _obscurePassword ? LucideIcons.eye : LucideIcons.eyeOff,
-                  size: 20,
-                  color: AppColors.textMuted,
-                ),
-              ),
-            ),
+            onSubmitted: _handleLogin,
           ),
           const SizedBox(height: 28),
           _PrimaryButton(
@@ -304,60 +324,95 @@ class _AdminLoginScreenState extends State<AdminLoginScreen> {
       ),
     );
   }
-
-  // ─── Field styling ────────────────────────────────────────────────────────
-
-  static const TextStyle _fieldTextStyle = TextStyle(
-    fontSize: 15,
-    fontWeight: FontWeight.w600,
-    color: AppColors.textDark,
-  );
-
-  static OutlineInputBorder _border(Color color, [double width = 1]) =>
-      OutlineInputBorder(
-        borderRadius: BorderRadius.circular(AppSizes.radiusLg),
-        borderSide: BorderSide(color: color, width: width),
-      );
-
-  static InputDecoration _fieldDecoration({
-    required String label,
-    required IconData icon,
-    String? hint,
-  }) =>
-      InputDecoration(
-        labelText: label,
-        hintText: hint,
-        hintStyle: const TextStyle(color: AppColors.textPlaceholder),
-        labelStyle: const TextStyle(
-          color: AppColors.textLabel,
-          fontSize: 14,
-          fontWeight: FontWeight.w500,
-        ),
-        floatingLabelStyle: const TextStyle(
-          color: _deepIndigo,
-          fontSize: 13,
-          fontWeight: FontWeight.w700,
-        ),
-        prefixIcon: Padding(
-          padding: const EdgeInsets.only(left: 14, right: 10),
-          child: Icon(icon, size: 19, color: _headerIndigo),
-        ),
-        prefixIconConstraints:
-            const BoxConstraints(minWidth: 44, minHeight: 44),
-        filled: true,
-        fillColor: _lavender.withValues(alpha: 0.08),
-        contentPadding:
-            const EdgeInsets.symmetric(horizontal: 16, vertical: 18),
-        border: _border(Colors.transparent),
-        enabledBorder: _border(Colors.transparent),
-        disabledBorder: _border(Colors.transparent),
-        focusedBorder: _border(_deepIndigo, 1.6),
-        errorBorder: _border(AppColors.error),
-        focusedErrorBorder: _border(AppColors.error, 1.6),
-      );
 }
 
-// ─── Presentational widgets ───────────────────────────────────────────────────
+// ─── Field styling ───────────────────────────────────────────────────────────
+
+OutlineInputBorder _border(Color color, [double width = 1]) =>
+    OutlineInputBorder(
+      borderRadius: BorderRadius.circular(AppSizes.radiusLg),
+      borderSide: BorderSide(color: color, width: width),
+    );
+
+InputDecoration _fieldDecoration({
+  required String label,
+  required IconData icon,
+  String? hint,
+  Widget? suffixIcon,
+}) =>
+    InputDecoration(
+      labelText: label,
+      hintText: hint,
+      hintStyle: const TextStyle(color: AppColors.textPlaceholder),
+      labelStyle: const TextStyle(
+        color: AppColors.textLabel,
+        fontSize: 14,
+        fontWeight: FontWeight.w500,
+      ),
+      floatingLabelStyle: const TextStyle(
+        color: _deepIndigo,
+        fontSize: 13,
+        fontWeight: FontWeight.w700,
+      ),
+      prefixIcon: Padding(
+        padding: const EdgeInsets.only(left: 14, right: 10),
+        child: Icon(icon, size: 19, color: _headerIndigo),
+      ),
+      prefixIconConstraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+      suffixIcon: suffixIcon,
+      filled: true,
+      fillColor: _lavenderFill,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 18),
+      border: _border(Colors.transparent),
+      enabledBorder: _border(Colors.transparent),
+      disabledBorder: _border(Colors.transparent),
+      focusedBorder: _border(_deepIndigo, 1.6),
+      errorBorder: _border(AppColors.error),
+      focusedErrorBorder: _border(AppColors.error, 1.6),
+    );
+
+// ─── Presentational widgets ──────────────────────────────────────────────────
+
+/// Password field that owns its visibility state, so toggling the eye icon
+/// rebuilds only this field instead of the whole screen.
+class _PasswordField extends StatefulWidget {
+  const _PasswordField({required this.controller, required this.onSubmitted});
+
+  final TextEditingController controller;
+  final VoidCallback onSubmitted;
+
+  @override
+  State<_PasswordField> createState() => _PasswordFieldState();
+}
+
+class _PasswordFieldState extends State<_PasswordField> {
+  bool _obscure = true;
+
+  @override
+  Widget build(BuildContext context) {
+    return TextFormField(
+      controller: widget.controller,
+      obscureText: _obscure,
+      textInputAction: TextInputAction.done,
+      onFieldSubmitted: (_) => widget.onSubmitted(),
+      style: _fieldTextStyle,
+      decoration: _fieldDecoration(
+        label: 'Password',
+        hint: '••••••••',
+        icon: LucideIcons.lock,
+        suffixIcon: IconButton(
+          tooltip: _obscure ? 'Show password' : 'Hide password',
+          onPressed: () => setState(() => _obscure = !_obscure),
+          icon: Icon(
+            _obscure ? LucideIcons.eye : LucideIcons.eyeOff,
+            size: 20,
+            color: AppColors.textMuted,
+          ),
+        ),
+      ),
+    );
+  }
+}
 
 class _IconChip extends StatelessWidget {
   const _IconChip({required this.icon});
@@ -370,9 +425,9 @@ class _IconChip extends StatelessWidget {
       child: Container(
         width: 56,
         height: 56,
-        decoration: BoxDecoration(
-          color: _lavender.withValues(alpha: 0.16),
-          borderRadius: BorderRadius.circular(16),
+        decoration: const BoxDecoration(
+          color: _lavenderChip,
+          borderRadius: BorderRadius.all(Radius.circular(16)),
         ),
         child: Icon(icon, size: 26, color: _deepIndigo),
       ),
@@ -420,12 +475,12 @@ class _BrandPanel extends StatelessWidget {
           const Positioned(
             top: -100,
             right: -80,
-            child: _SoftCircle(size: 280, alpha: 0.08),
+            child: _SoftCircle(size: 280, color: _white08),
           ),
           const Positioned(
             bottom: -120,
             left: -60,
-            child: _SoftCircle(size: 300, alpha: 0.06),
+            child: _SoftCircle(size: 300, color: _white06),
           ),
           SafeArea(
             right: false,
@@ -455,9 +510,7 @@ class _BrandPanel extends StatelessWidget {
                   const SizedBox(height: 8),
                   Text(
                     'Manage your Sherize workspace securely.',
-                    style: textTheme.bodyLarge?.copyWith(
-                      color: Colors.white.withValues(alpha: 0.84),
-                    ),
+                    style: textTheme.bodyLarge?.copyWith(color: _white84),
                   ),
                 ],
               ),
@@ -470,10 +523,10 @@ class _BrandPanel extends StatelessWidget {
 }
 
 class _SoftCircle extends StatelessWidget {
-  const _SoftCircle({required this.size, required this.alpha});
+  const _SoftCircle({required this.size, required this.color});
 
   final double size;
-  final double alpha;
+  final Color color;
 
   @override
   Widget build(BuildContext context) {
@@ -481,10 +534,7 @@ class _SoftCircle extends StatelessWidget {
       child: Container(
         width: size,
         height: size,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          color: Colors.white.withValues(alpha: alpha),
-        ),
+        decoration: BoxDecoration(shape: BoxShape.circle, color: color),
       ),
     );
   }
@@ -548,9 +598,26 @@ class _PrimaryButton extends StatelessWidget {
   final bool loading;
   final VoidCallback? onPressed;
 
+  static const _loadingIndicator = SizedBox(
+    key: ValueKey('loading'),
+    width: 22,
+    height: 22,
+    child: CircularProgressIndicator(
+      strokeWidth: 2,
+      color: Colors.white,
+      semanticsLabel: 'Signing in',
+    ),
+  );
+
+  static const _labelStyle = TextStyle(
+    color: Colors.white,
+    fontSize: 16,
+    fontWeight: FontWeight.w800,
+    letterSpacing: 0.2,
+  );
+
   @override
   Widget build(BuildContext context) {
-    final alpha = loading ? 0.6 : 1.0;
     final radius = BorderRadius.circular(AppSizes.radiusLg);
 
     return Semantics(
@@ -560,58 +627,27 @@ class _PrimaryButton extends StatelessWidget {
         duration: const Duration(milliseconds: 200),
         height: AppSizes.buttonHeightLg,
         decoration: BoxDecoration(
-          gradient: LinearGradient(
-            colors: [
-              _deepIndigo.withValues(alpha: alpha),
-              _blueViolet.withValues(alpha: alpha),
-              _violet.withValues(alpha: alpha),
-            ],
-          ),
+          gradient: loading ? _buttonGradientLoading : _buttonGradient,
           borderRadius: radius,
-          boxShadow: loading
-              ? const []
-              : [
-                  BoxShadow(
-                    color: _deepIndigo.withValues(alpha: 0.25),
-                    blurRadius: 16,
-                    offset: const Offset(0, 6),
-                  ),
-                ],
+          boxShadow: loading ? const [] : _buttonShadow,
         ),
         child: Material(
           type: MaterialType.transparency,
           child: InkWell(
             onTap: onPressed,
             borderRadius: radius,
-            splashColor: Colors.white.withValues(alpha: 0.12),
-            highlightColor: Colors.white.withValues(alpha: 0.06),
+            splashColor: _white12,
+            highlightColor: _white06Highlight,
             child: Center(
               child: AnimatedSwitcher(
                 duration: const Duration(milliseconds: 180),
                 child: loading
-                    ? const SizedBox(
-                        key: ValueKey('loading'),
-                        width: 22,
-                        height: 22,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: Colors.white,
-                          semanticsLabel: 'Signing in',
-                        ),
-                      )
+                    ? _loadingIndicator
                     : Row(
                         key: const ValueKey('label'),
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Text(
-                            label,
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 16,
-                              fontWeight: FontWeight.w800,
-                              letterSpacing: 0.2,
-                            ),
-                          ),
+                          Text(label, style: _labelStyle),
                           const SizedBox(width: 8),
                           const Icon(
                             Icons.arrow_forward_rounded,

@@ -1,4 +1,6 @@
+
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -12,7 +14,7 @@ import '../jobs/job_banner_popup.dart';
 import '../jobs/public_jobs_screen.dart';
 import 'otp_screen.dart';
 
-// ─── Palette (unchanged) ─────────────────────────────────────────────────────
+// ─── Palette ─────────────────────────────────────────────────────────────────
 const Color _headerIndigo = Color(0xFF6366F1);
 const Color _deepIndigo = Color(0xFF3C2FE3);
 const Color _indigo = Color(0xFF4638E5);
@@ -20,17 +22,23 @@ const Color _blueViolet = Color(0xFF5144E7);
 const Color _violet = Color(0xFF675BE9);
 const Color _lavender = Color(0xFF9B91F0);
 
-const String _logoAsset = 'assets/images/sherize_logo.png';
-
 const LinearGradient _indigoGradient = LinearGradient(
   begin: Alignment.topLeft,
   end: Alignment.bottomRight,
   colors: [_headerIndigo, _indigo, _deepIndigo],
 );
 
+// ─── Constants ───────────────────────────────────────────────────────────────
+const String _logoAsset = 'assets/images/sherize_logo.png';
 const String _title = 'Register with mobile number';
 const String _subtitle =
     'Enter your mobile number to receive a verification code.';
+
+const double _wideBreakpoint = 760;
+const double _compactBreakpoint = 360;
+const double _maxFormWidth = 420;
+const Duration _popupDelay = Duration(seconds: 5);
+const Duration _popupRetryDelay = Duration(seconds: 1);
 
 class SignupScreen extends StatefulWidget {
   const SignupScreen({super.key});
@@ -46,44 +54,18 @@ class _SignupScreenState extends State<SignupScreen> {
   final _phoneCtrl = TextEditingController();
 
   bool _loading = false;
+  bool _jobPopupShown = false;
   String? _error;
   Timer? _jobPopupTimer;
-  bool _jobPopupShown = false;
 
-  // ─── Lifecycle & logic (behaviour unchanged) ──────────────────────────────
+  bool get _isCurrentRoute => ModalRoute.of(context)?.isCurrent == true;
+
+  // ─── Lifecycle ────────────────────────────────────────────────────────────
 
   @override
   void initState() {
     super.initState();
     _scheduleJobPopup();
-  }
-
-  void _scheduleJobPopup([Duration delay = const Duration(seconds: 5)]) {
-    _jobPopupTimer?.cancel();
-    _jobPopupTimer = Timer(delay, () {
-      if (!mounted ||
-          _jobPopupShown ||
-          ModalRoute.of(context)?.isCurrent != true) {
-        return;
-      }
-      if (_loading) {
-        _scheduleJobPopup(const Duration(seconds: 1));
-        return;
-      }
-      _jobPopupShown = true;
-      unawaited(_showJobPopup());
-    });
-  }
-
-  Future<void> _showJobPopup() async {
-    if (!mounted) return;
-    final selectedJob = await showJobBannerPopup(context);
-    if (!mounted || selectedJob == null) return;
-    await showPublicJobApplicationSheet(
-      context,
-      jobId: selectedJob.id,
-      jobTitle: selectedJob.title,
-    );
   }
 
   @override
@@ -93,9 +75,38 @@ class _SignupScreenState extends State<SignupScreen> {
     super.dispose();
   }
 
+  // ─── Job popup ────────────────────────────────────────────────────────────
+
+  void _scheduleJobPopup([Duration delay = _popupDelay]) {
+    _jobPopupTimer?.cancel();
+    _jobPopupTimer = Timer(delay, () {
+      if (!mounted || _jobPopupShown || !_isCurrentRoute) return;
+      if (_loading) {
+        _scheduleJobPopup(_popupRetryDelay);
+        return;
+      }
+      _jobPopupShown = true;
+      unawaited(_showJobPopup());
+    });
+  }
+
+  Future<void> _showJobPopup() async {
+    if (!mounted) return;
+    final job = await showJobBannerPopup(context);
+    if (!mounted || job == null) return;
+    await showPublicJobApplicationSheet(
+      context,
+      jobId: job.id,
+      jobTitle: job.title,
+    );
+  }
+
+  // ─── OTP flow ─────────────────────────────────────────────────────────────
+
   Future<void> _sendOtp() async {
     if (_loading || !_formKey.currentState!.validate()) return;
 
+    final auth = context.read<AuthService>();
     final phone = '+91${_phoneCtrl.text.trim()}';
     FocusScope.of(context).unfocus();
     setState(() {
@@ -104,60 +115,69 @@ class _SignupScreenState extends State<SignupScreen> {
     });
 
     try {
-      await context.read<AuthService>().sendOtp(
+      await auth.sendOtp(
         phone,
-        onVerified: () {
-          if (!mounted) return;
-          Navigator.pushNamedAndRemoveUntil(
-            context,
-            AppRoutes.verifyGate,
-            (_) => false,
-          );
-        },
-        onCodeSent: (verificationId) {
-          if (mounted) setState(() => _loading = false);
-          if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
-
-          showModalBottomSheet<void>(
-            context: context,
-            isScrollControlled: true,
-            backgroundColor: Colors.transparent,
-            shape: const RoundedRectangleBorder(
-              borderRadius: BorderRadius.vertical(
-                top: Radius.circular(AppSizes.radiusXxl),
-              ),
-            ),
-            clipBehavior: Clip.antiAlias,
-            builder: (_) => FractionallySizedBox(
-              heightFactor: 0.9,
-              child: OtpScreen(
-                phone: phone,
-                verificationId: verificationId,
-                embedded: true,
-              ),
-            ),
-          );
-        },
-        onError: (error) {
-          if (!mounted) return;
-          setState(() {
-            _loading = false;
-            _error = error;
-          });
-        },
+        onVerified: _onVerified,
+        onCodeSent: (verificationId) => _onCodeSent(phone, verificationId),
+        onError: (error) => _setFailure(error),
       );
     } catch (_) {
-      if (!mounted) return;
-      setState(() {
-        _loading = false;
-        _error = 'Failed to send OTP. Please try again.';
-      });
+      _setFailure('Failed to send OTP. Please try again.');
     }
   }
 
-  void _returnToLogin() {
-    Navigator.pushReplacementNamed(context, AppRoutes.login);
+  void _onVerified() {
+    if (!mounted) return;
+    Navigator.pushNamedAndRemoveUntil(
+      context,
+      AppRoutes.verifyGate,
+      (_) => false,
+    );
   }
+
+  void _onCodeSent(String phone, String verificationId) {
+    if (!mounted) return;
+    setState(() => _loading = false);
+    if (!_isCurrentRoute) return;
+
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(
+          top: Radius.circular(AppSizes.radiusXxl),
+        ),
+      ),
+      clipBehavior: Clip.antiAlias,
+      builder: (_) => FractionallySizedBox(
+        heightFactor: 0.9,
+        child: OtpScreen(
+          phone: phone,
+          verificationId: verificationId,
+          embedded: true,
+        ),
+      ),
+    );
+  }
+
+  void _setFailure(String message) {
+    if (!mounted) return;
+    setState(() {
+      _loading = false;
+      _error = message;
+    });
+  }
+
+  // ─── Navigation ───────────────────────────────────────────────────────────
+
+  void _returnToLogin() =>
+      Navigator.pushReplacementNamed(context, AppRoutes.login);
+
+  void _openJobPortal() =>
+      Navigator.of(context).pushReplacementNamed(AppRoutes.publicJobs);
+
+  void _openAdminLogin() => Navigator.pushNamed(context, AppRoutes.adminLogin);
 
   static String? _validatePhone(String? value) =>
       _phonePattern.hasMatch(value?.trim() ?? '')
@@ -170,7 +190,7 @@ class _SignupScreenState extends State<SignupScreen> {
   Widget build(BuildContext context) {
     return PopScope(
       canPop: Navigator.of(context).canPop(),
-      onPopInvokedWithResult: (didPop, result) {
+      onPopInvokedWithResult: (didPop, _) {
         if (!didPop) _returnToLogin();
       },
       child: Scaffold(
@@ -178,8 +198,8 @@ class _SignupScreenState extends State<SignupScreen> {
         backgroundColor: AppColors.surface,
         body: LayoutBuilder(
           builder: (context, constraints) {
-            final wide = constraints.maxWidth >= 760;
-            final compact = constraints.maxWidth < 360;
+            final wide = constraints.maxWidth >= _wideBreakpoint;
+            final compact = constraints.maxWidth < _compactBreakpoint;
 
             if (!wide) {
               return AnnotatedRegion<SystemUiOverlayStyle>(
@@ -209,7 +229,6 @@ class _SignupScreenState extends State<SignupScreen> {
     );
   }
 
-  /// White, card-free column: heading → field → button → links.
   Widget _buildFormPane({required bool compact}) {
     final textTheme = Theme.of(context).textTheme;
     final hPad = compact ? AppSizes.base : AppSizes.screenPaddingH;
@@ -221,13 +240,11 @@ class _SignupScreenState extends State<SignupScreen> {
         padding: EdgeInsets.fromLTRB(hPad, AppSizes.lg, hPad, AppSizes.lg),
         child: ConstrainedBox(
           constraints: BoxConstraints(
-            minHeight: (constraints.maxHeight - AppSizes.lg * 2)
-                .clamp(0.0, double.infinity)
-                .toDouble(),
+            minHeight: math.max(0.0, constraints.maxHeight - AppSizes.lg * 2),
           ),
           child: Center(
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 420),
+              constraints: const BoxConstraints(maxWidth: _maxFormWidth),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -309,12 +326,6 @@ class _SignupScreenState extends State<SignupScreen> {
   }
 
   Widget _buildFooter() {
-    final mutedLink = TextButton.styleFrom(
-      minimumSize: const Size(0, 44),
-      foregroundColor: AppColors.textMuted,
-      textStyle: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
-    );
-
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -330,12 +341,7 @@ class _SignupScreenState extends State<SignupScreen> {
               onPressed: _loading ? null : _returnToLogin,
               icon: const Icon(LucideIcons.mail, size: 16),
               label: const Text('Login with email'),
-              style: TextButton.styleFrom(
-                minimumSize: const Size(0, 44),
-                foregroundColor: _deepIndigo,
-                textStyle:
-                    const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
-              ),
+              style: _loginLinkStyle,
             ),
           ],
         ),
@@ -348,21 +354,16 @@ class _SignupScreenState extends State<SignupScreen> {
           spacing: 4,
           children: [
             TextButton.icon(
-              onPressed: _loading
-                  ? null
-                  : () => Navigator.of(context)
-                      .pushReplacementNamed(AppRoutes.publicJobs),
+              onPressed: _loading ? null : _openJobPortal,
               icon: const Icon(LucideIcons.briefcase, size: 16),
               label: const Text('Job Portal'),
-              style: mutedLink,
+              style: _mutedLinkStyle,
             ),
             TextButton.icon(
-              onPressed: _loading
-                  ? null
-                  : () => Navigator.pushNamed(context, AppRoutes.adminLogin),
+              onPressed: _loading ? null : _openAdminLogin,
               icon: const Icon(LucideIcons.shieldCheck, size: 16),
               label: const Text('Admin Login'),
-              style: mutedLink,
+              style: _mutedLinkStyle,
             ),
           ],
         ),
@@ -370,7 +371,19 @@ class _SignupScreenState extends State<SignupScreen> {
     );
   }
 
-  // ─── Field styling ────────────────────────────────────────────────────────
+  // ─── Styles ───────────────────────────────────────────────────────────────
+
+  static final ButtonStyle _mutedLinkStyle = TextButton.styleFrom(
+    minimumSize: const Size(0, 44),
+    foregroundColor: AppColors.textMuted,
+    textStyle: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
+  );
+
+  static final ButtonStyle _loginLinkStyle = TextButton.styleFrom(
+    minimumSize: const Size(0, 44),
+    foregroundColor: _deepIndigo,
+    textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+  );
 
   static const TextStyle _fieldTextStyle = TextStyle(
     fontSize: 15,
@@ -419,7 +432,6 @@ class _SignupScreenState extends State<SignupScreen> {
 
 // ─── Presentational widgets ───────────────────────────────────────────────────
 
-/// Small lavender-tinted icon square above the title (mobile and wide).
 class _IconChip extends StatelessWidget {
   const _IconChip({required this.icon});
 
@@ -441,8 +453,7 @@ class _IconChip extends StatelessWidget {
   }
 }
 
-/// Full-height indigo panel with the logo, shown beside the form on wide
-/// screens only. The logo is hidden entirely if it fails to load.
+/// Wide-screen side panel. The logo is hidden if it fails to load.
 class _BrandPanel extends StatelessWidget {
   const _BrandPanel();
 
@@ -450,58 +461,60 @@ class _BrandPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
 
-    return DecoratedBox(
-      decoration: const BoxDecoration(gradient: _indigoGradient),
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          const Positioned(
-            top: -100,
-            right: -80,
-            child: _SoftCircle(size: 280, alpha: 0.08),
-          ),
-          const Positioned(
-            bottom: -120,
-            left: -60,
-            child: _SoftCircle(size: 300, alpha: 0.06),
-          ),
-          SafeArea(
-            right: false,
-            child: Padding(
-              padding: const EdgeInsets.all(AppSizes.xxl),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Image.asset(
-                    _logoAsset,
-                    width: 180,
-                    height: 180,
-                    fit: BoxFit.contain,
-                    semanticLabel: 'Sherize',
-                    errorBuilder: (_, __, ___) => const SizedBox.shrink(),
-                  ),
-                  const SizedBox(height: AppSizes.lg),
-                  Text(
-                    'Join Sherize',
-                    style: textTheme.headlineMedium?.copyWith(
-                      color: Colors.white,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: -0.6,
+    return RepaintBoundary(
+      child: DecoratedBox(
+        decoration: const BoxDecoration(gradient: _indigoGradient),
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            const Positioned(
+              top: -100,
+              right: -80,
+              child: _SoftCircle(size: 280, alpha: 0.08),
+            ),
+            const Positioned(
+              bottom: -120,
+              left: -60,
+              child: _SoftCircle(size: 300, alpha: 0.06),
+            ),
+            SafeArea(
+              right: false,
+              child: Padding(
+                padding: const EdgeInsets.all(AppSizes.xxl),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Image.asset(
+                      _logoAsset,
+                      width: 180,
+                      height: 180,
+                      fit: BoxFit.contain,
+                      semanticLabel: 'Sherize',
+                      errorBuilder: (_, __, ___) => const SizedBox.shrink(),
                     ),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    'Verify your mobile number to get started.',
-                    style: textTheme.bodyLarge?.copyWith(
-                      color: Colors.white.withValues(alpha: 0.84),
+                    const SizedBox(height: AppSizes.lg),
+                    Text(
+                      'Join Sherize',
+                      style: textTheme.headlineMedium?.copyWith(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: -0.6,
+                      ),
                     ),
-                  ),
-                ],
+                    const SizedBox(height: 8),
+                    Text(
+                      'Verify your mobile number to get started.',
+                      style: textTheme.bodyLarge?.copyWith(
+                        color: Colors.white.withValues(alpha: 0.84),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -588,6 +601,13 @@ class _PrimaryButton extends StatelessWidget {
   final bool loading;
   final VoidCallback? onPressed;
 
+  static const TextStyle _labelStyle = TextStyle(
+    color: Colors.white,
+    fontSize: 16,
+    fontWeight: FontWeight.w800,
+    letterSpacing: 0.2,
+  );
+
   @override
   Widget build(BuildContext context) {
     final alpha = loading ? 0.6 : 1.0;
@@ -643,15 +663,7 @@ class _PrimaryButton extends StatelessWidget {
                         key: const ValueKey('label'),
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Text(
-                            label,
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 16,
-                              fontWeight: FontWeight.w800,
-                              letterSpacing: 0.2,
-                            ),
-                          ),
+                          Text(label, style: _labelStyle),
                           const SizedBox(width: 8),
                           const Icon(
                             Icons.arrow_forward_rounded,

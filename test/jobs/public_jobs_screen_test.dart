@@ -3,7 +3,6 @@ import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:human_bpo/core/constants/app_colors.dart';
-import 'package:human_bpo/routes.dart';
 import 'package:human_bpo/screens/jobs/public_jobs_screen.dart';
 
 class _RetryFirestore extends Fake implements FirebaseFirestore {
@@ -79,9 +78,6 @@ Future<void> _pumpPortal(
       child: child!,
     ),
     home: PublicJobsScreen(firestore: firestore),
-    routes: {
-      AppRoutes.login: (_) => const Scaffold(body: Text('Shared login')),
-    },
   ));
 }
 
@@ -97,19 +93,37 @@ Future<void> _addOpening(FakeFirebaseFirestore firestore) =>
     });
 
 void main() {
-  testWidgets('single header Login opens the shared login route',
+  testWidgets('simple header has no logo or login and supports back navigation',
       (tester) async {
-    await _pumpPortal(tester, FakeFirebaseFirestore());
+    final firestore = FakeFirebaseFirestore();
+    await tester.pumpWidget(MaterialApp(
+      home: Builder(
+        builder: (context) => Scaffold(
+          body: Center(
+            child: ElevatedButton(
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => PublicJobsScreen(firestore: firestore),
+                ),
+              ),
+              child: const Text('Open jobs'),
+            ),
+          ),
+        ),
+      ),
+    ));
+
+    await tester.tap(find.text('Open jobs'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Login'), findsOneWidget);
-    expect(find.text('Employee Login'), findsNothing);
-    expect(find.text('Login with mobile number'), findsNothing);
-    expect(tester.getTopLeft(find.text('Login')).dy,
-        lessThan(tester.getTopLeft(find.text('Open positions')).dy));
-    await tester.tap(find.text('Login'));
+    expect(find.text('Job Portal'), findsOneWidget);
+    expect(find.text('Login'), findsNothing);
+    expect(find.byType(Image), findsNothing);
+    expect(find.byType(BackButton), findsOneWidget);
+
+    await tester.tap(find.byType(BackButton));
     await tester.pumpAndSettle();
-    expect(find.text('Shared login'), findsOneWidget);
+    expect(find.text('Open jobs'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -185,7 +199,6 @@ void main() {
         await tester.scrollUntilVisible(find.text('Apply now'), 180,
             scrollable: find.byType(Scrollable).first);
         await tester.pumpAndSettle();
-        expect(find.text('Login').hitTestable(), findsOneWidget);
         expect(find.text('Apply now').hitTestable(), findsOneWidget);
         expect(tester.takeException(), isNull);
       });

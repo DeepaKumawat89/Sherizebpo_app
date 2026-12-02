@@ -6,6 +6,21 @@ import 'package:lucide_icons/lucide_icons.dart';
 
 import '../../core/constants/constants.dart';
 
+typedef _Json = Map<String, dynamic>;
+typedef _JobsSnapshot = QuerySnapshot<_Json>;
+
+const Duration _autoScrollInterval = Duration(seconds: 5);
+const Duration _pageAnimation = Duration(milliseconds: 550);
+const double _bannerHeight = 310;
+
+Query<_Json> _openJobsQuery() => FirebaseFirestore.instance
+    .collection('job_postings')
+    .where('status', isEqualTo: 'open');
+
+String _text(_Json data, String key) => (data[key] ?? '').toString();
+
+String _jobTitle(_Json data) => (data['title'] ?? 'Opening').toString();
+
 class SelectedJob {
   const SelectedJob({required this.id, required this.title});
 
@@ -13,13 +28,11 @@ class SelectedJob {
   final String title;
 }
 
+/// Shows the rotating job banner if at least one opening exists.
+/// Resolves to the job the user chose to apply for, or null if dismissed.
 Future<SelectedJob?> showJobBannerPopup(BuildContext context) async {
   try {
-    final available = await FirebaseFirestore.instance
-        .collection('job_postings')
-        .where('status', isEqualTo: 'open')
-        .limit(1)
-        .get();
+    final available = await _openJobsQuery().limit(1).get();
     if (!context.mounted ||
         ModalRoute.of(context)?.isCurrent != true ||
         available.docs.isEmpty) {
@@ -45,26 +58,28 @@ class _JobBannerPopup extends StatefulWidget {
 }
 
 class _JobBannerPopupState extends State<_JobBannerPopup> {
-  static const _autoScrollInterval = Duration(seconds: 5);
-
   final PageController _pageController = PageController();
-  late Stream<QuerySnapshot<Map<String, dynamic>>> _openings;
+  late Stream<_JobsSnapshot> _openings;
   Timer? _autoScrollTimer;
   int _currentPage = 0;
   int _jobCount = 0;
   bool _userInteracting = false;
+  bool _dismissed = false;
 
   @override
   void initState() {
     super.initState();
-    _openings = _watchOpenings();
+    _openings = _openJobsQuery().snapshots();
   }
 
-  Stream<QuerySnapshot<Map<String, dynamic>>> _watchOpenings() =>
-      FirebaseFirestore.instance
-          .collection('job_postings')
-          .where('status', isEqualTo: 'open')
-          .snapshots();
+  @override
+  void dispose() {
+    _autoScrollTimer?.cancel();
+    _pageController.dispose();
+    super.dispose();
+  }
+
+  // ─── Auto-scroll ──────────────────────────────────────────────────────────
 
   void _syncAutoScroll(int jobCount) {
     _jobCount = jobCount;
@@ -73,12 +88,12 @@ class _JobBannerPopupState extends State<_JobBannerPopup> {
       return;
     }
     if (_autoScrollTimer?.isActive == true) return;
+
     _autoScrollTimer = Timer.periodic(_autoScrollInterval, (_) {
       if (!mounted || _userInteracting || !_pageController.hasClients) return;
-      final nextPage = (_currentPage + 1) % _jobCount;
       _pageController.animateToPage(
-        nextPage,
-        duration: const Duration(milliseconds: 550),
+        (_currentPage + 1) % _jobCount,
+        duration: _pageAnimation,
         curve: Curves.easeInOutCubic,
       );
     });
@@ -94,149 +109,155 @@ class _JobBannerPopupState extends State<_JobBannerPopup> {
     _syncAutoScroll(_jobCount);
   }
 
+  // ─── Actions ──────────────────────────────────────────────────────────────
+
   void _retry() {
     _autoScrollTimer?.cancel();
     _jobCount = 0;
     _currentPage = 0;
-    setState(() => _openings = _watchOpenings());
+    setState(() => _openings = _openJobsQuery().snapshots());
   }
 
-  @override
-  void dispose() {
-    _autoScrollTimer?.cancel();
-    _pageController.dispose();
-    super.dispose();
+  /// Closes the dialog once, even if the builder runs several times first.
+  void _dismissOnce() {
+    if (_dismissed) return;
+    _dismissed = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) Navigator.of(context).pop();
+    });
   }
+
+  void _select(QueryDocumentSnapshot<_Json> job) => Navigator.of(context).pop(
+        SelectedJob(id: job.id, title: _jobTitle(job.data())),
+      );
+
+  // ─── Build ────────────────────────────────────────────────────────────────
 
   @override
   Widget build(BuildContext context) {
-    final media = MediaQuery.of(context);
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
+    final maxHeight = MediaQuery.sizeOf(context).height * 0.78;
 
     return Dialog(
       insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
       clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
       child: ConstrainedBox(
-        constraints: BoxConstraints(
-          maxWidth: 520,
-          maxHeight: media.size.height * 0.78,
-        ),
-        child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+        constraints: BoxConstraints(maxWidth: 520, maxHeight: maxHeight),
+        child: StreamBuilder<_JobsSnapshot>(
           stream: _openings,
           builder: (context, snapshot) {
-                  if (snapshot.connectionState == ConnectionState.waiting) {
-                    _syncAutoScroll(0);
-                    return const _StatusContent(
-                      icon: LucideIcons.loader,
-                      title: 'Finding open positions...',
-                      showProgress: true,
-                    );
-                  }
-                  if (snapshot.hasError) {
-                    _syncAutoScroll(0);
-                    return _StatusContent(
-                      icon: LucideIcons.wifiOff,
-                      title: 'Unable to load openings',
-                      message: 'You can continue to login or try again.',
-                      actionLabel: 'Retry',
-                      onAction: _retry,
-                    );
-                  }
+            if (snapshot.connectionState == ConnectionState.waiting) {
+              _syncAutoScroll(0);
+              return const _StatusContent(
+                icon: LucideIcons.loader,
+                title: 'Finding open positions...',
+                showProgress: true,
+              );
+            }
+            if (snapshot.hasError) {
+              _syncAutoScroll(0);
+              return _StatusContent(
+                icon: LucideIcons.wifiOff,
+                title: 'Unable to load openings',
+                message: 'You can continue to login or try again.',
+                actionLabel: 'Retry',
+                onAction: _retry,
+              );
+            }
 
-                  final jobs = snapshot.data?.docs ?? [];
-                  if (jobs.isEmpty) {
-                    _syncAutoScroll(0);
-                    WidgetsBinding.instance.addPostFrameCallback((_) {
-                      if (mounted) Navigator.of(context).pop();
-                    });
-                    return const SizedBox.shrink();
-                  }
+            final jobs = snapshot.data?.docs ?? const [];
+            if (jobs.isEmpty) {
+              _syncAutoScroll(0);
+              _dismissOnce();
+              return const SizedBox.shrink();
+            }
 
-                  WidgetsBinding.instance.addPostFrameCallback((_) {
-                    if (mounted) _syncAutoScroll(jobs.length);
-                  });
-
-                  return Padding(
-                    padding: const EdgeInsets.fromLTRB(0, 6, 0, 16),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Align(
-                          alignment: Alignment.centerRight,
-                          child: Padding(
-                            padding: const EdgeInsets.only(right: 8),
-                            child: IconButton(
-                              tooltip: 'Close job openings',
-                              onPressed: () => Navigator.of(context).pop(),
-                              icon: Icon(
-                                LucideIcons.x,
-                                color: colors.onSurfaceVariant,
-                              ),
-                            ),
-                          ),
-                        ),
-                        Listener(
-                          onPointerDown: (_) => _pauseAutoScroll(),
-                          onPointerUp: (_) => _resumeAutoScroll(),
-                          onPointerCancel: (_) => _resumeAutoScroll(),
-                          child: SizedBox(
-                            height: 310,
-                            child: PageView.builder(
-                              controller: _pageController,
-                              itemCount: jobs.length,
-                              onPageChanged: (page) =>
-                                  setState(() => _currentPage = page),
-                              itemBuilder: (context, index) {
-                                final job = jobs[index];
-                                return _JobBannerCard(
-                                  data: job.data(),
-                                  onApply: () {
-                                    final title =
-                                        (job.data()['title'] ?? 'Opening')
-                                            .toString();
-                                    Navigator.of(context).pop(SelectedJob(
-                                      id: job.id,
-                                      title: title,
-                                    ));
-                                  },
-                                );
-                              },
-                            ),
-                          ),
-                        ),
-                        if (jobs.length > 1) ...[
-                          const SizedBox(height: 12),
-                          SingleChildScrollView(
-                            scrollDirection: Axis.horizontal,
-                            padding: const EdgeInsets.symmetric(horizontal: 20),
-                            child: Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: List.generate(jobs.length, (index) {
-                                final selected = index == _currentPage;
-                                return AnimatedContainer(
-                                  duration: const Duration(milliseconds: 250),
-                                  margin: const EdgeInsets.symmetric(
-                                      horizontal: 3),
-                                  width: selected ? 20 : 7,
-                                  height: 7,
-                                  decoration: BoxDecoration(
-                                    color: selected
-                                        ? colors.primary
-                                        : colors.outlineVariant,
-                                    borderRadius: BorderRadius.circular(99),
-                                  ),
-                                );
-                              }),
-                            ),
-                          ),
-                        ],
-                      ],
-                    ),
-                  );
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (mounted) _syncAutoScroll(jobs.length);
+            });
+            return _buildBanner(jobs);
           },
         ),
+      ),
+    );
+  }
+
+  Widget _buildBanner(List<QueryDocumentSnapshot<_Json>> jobs) {
+    final colors = Theme.of(context).colorScheme;
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(0, 6, 0, 16),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Align(
+            alignment: Alignment.centerRight,
+            child: Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: IconButton(
+                tooltip: 'Close job openings',
+                onPressed: () => Navigator.of(context).pop(),
+                icon: Icon(LucideIcons.x, color: colors.onSurfaceVariant),
+              ),
+            ),
+          ),
+          Listener(
+            onPointerDown: (_) => _pauseAutoScroll(),
+            onPointerUp: (_) => _resumeAutoScroll(),
+            onPointerCancel: (_) => _resumeAutoScroll(),
+            child: SizedBox(
+              height: _bannerHeight,
+              child: PageView.builder(
+                controller: _pageController,
+                itemCount: jobs.length,
+                onPageChanged: (page) => setState(() => _currentPage = page),
+                itemBuilder: (context, index) => _JobBannerCard(
+                  data: jobs[index].data(),
+                  onApply: () => _select(jobs[index]),
+                ),
+              ),
+            ),
+          ),
+          if (jobs.length > 1) ...[
+            const SizedBox(height: 12),
+            _PageDots(count: jobs.length, current: _currentPage),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+// ─── Presentational widgets ───────────────────────────────────────────────────
+
+class _PageDots extends StatelessWidget {
+  const _PageDots({required this.count, required this.current});
+
+  final int count;
+  final int current;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      padding: const EdgeInsets.symmetric(horizontal: 20),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: List.generate(count, (index) {
+          final selected = index == current;
+          return AnimatedContainer(
+            duration: const Duration(milliseconds: 250),
+            margin: const EdgeInsets.symmetric(horizontal: 3),
+            width: selected ? 20 : 7,
+            height: 7,
+            decoration: BoxDecoration(
+              color: selected ? colors.primary : colors.outlineVariant,
+              borderRadius: BorderRadius.circular(99),
+            ),
+          );
+        }),
       ),
     );
   }
@@ -245,17 +266,16 @@ class _JobBannerPopupState extends State<_JobBannerPopup> {
 class _JobBannerCard extends StatelessWidget {
   const _JobBannerCard({required this.data, required this.onApply});
 
-  final Map<String, dynamic> data;
+  final _Json data;
   final VoidCallback onApply;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final title = (data['title'] ?? 'Opening').toString();
-    final location = (data['location'] ?? '').toString();
-    final payNote = (data['payNote'] ?? '').toString();
-    final description = (data['description'] ?? '').toString();
+    final location = _text(data, 'location');
+    final payNote = _text(data, 'payNote');
+    final description = _text(data, 'description');
 
     return SingleChildScrollView(
       padding: const EdgeInsets.symmetric(horizontal: 20),
@@ -263,7 +283,7 @@ class _JobBannerCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            title,
+            _jobTitle(data),
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
             style: theme.textTheme.titleLarge?.copyWith(
@@ -329,6 +349,7 @@ class _JobMeta extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
+
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
       decoration: BoxDecoration(
@@ -368,6 +389,7 @@ class _StatusContent extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
+
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 42),
       child: Column(

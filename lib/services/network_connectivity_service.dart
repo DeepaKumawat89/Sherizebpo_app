@@ -16,7 +16,9 @@ class NetworkConnectivityService extends ChangeNotifier {
   NetworkConnectivityService({http.Client? client, Uri? probeUri})
       : _client = client ?? http.Client(),
         _ownsClient = client == null,
-        _probeUri = probeUri ?? _firebaseProbeUri();
+        _probeUris = probeUri == null
+            ? _defaultProbeUris()
+            : List<Uri>.unmodifiable([probeUri]);
 
   static const _requestTimeout = Duration(seconds: 5);
   static const _onlineCheckInterval = Duration(seconds: 20);
@@ -24,7 +26,7 @@ class NetworkConnectivityService extends ChangeNotifier {
 
   final http.Client _client;
   final bool _ownsClient;
-  final Uri _probeUri;
+  final List<Uri> _probeUris;
   Timer? _nextCheck;
   Future<void>? _activeCheck;
   InternetStatus _status = InternetStatus.checking;
@@ -38,13 +40,17 @@ class NetworkConnectivityService extends ChangeNotifier {
   bool get isChecking =>
       _status == InternetStatus.checking || (_checking && _showProgress);
 
-  static Uri _firebaseProbeUri() {
+  static List<Uri> _defaultProbeUris() {
     final projectId = Firebase.app().options.projectId;
-    return Uri.https(
-      'firestore.googleapis.com',
-      '/v1/projects/$projectId/databases/(default)/documents/'
-          '__connectivity_probe__',
-    );
+    return List<Uri>.unmodifiable([
+      Uri.https(
+        'firestore.googleapis.com',
+        '/v1/projects/$projectId/databases/(default)/documents/'
+            '__connectivity_probe__',
+      ),
+      Uri.https('connectivitycheck.gstatic.com', '/generate_204'),
+      Uri.https('one.one.one.one', '/cdn-cgi/trace'),
+    ]);
   }
 
   void start() {
@@ -86,9 +92,30 @@ class NetworkConnectivityService extends ChangeNotifier {
   }
 
   Future<void> _performCheck() async {
-    final reachable = await _probe(_probeUri);
+    // Probe independent providers in parallel. A Firebase rule, App Check,
+    // DNS filter, or temporary provider outage must not make an online device
+    // appear offline. Only mark the device offline when every probe fails.
+    final reachable = await _probeAny(_probeUris);
     if (_disposed) return;
     _setStatus(reachable ? InternetStatus.online : InternetStatus.offline);
+  }
+
+  Future<bool> _probeAny(List<Uri> uris) {
+    final result = Completer<bool>();
+    var remaining = uris.length;
+
+    for (final uri in uris) {
+      unawaited(_probe(uri).then((reachable) {
+        if (result.isCompleted) return;
+        if (reachable) {
+          result.complete(true);
+        } else if (--remaining == 0) {
+          result.complete(false);
+        }
+      }));
+    }
+
+    return result.future;
   }
 
   Future<bool> _probe(Uri uri) async {
@@ -101,12 +128,9 @@ class NetworkConnectivityService extends ChangeNotifier {
           .get(probeUri)
           .timeout(_requestTimeout);
 
-      // Any completed HTTPS response from Google's Firestore host proves that
-      // DNS, TLS, and upstream internet access are working. The probe targets
-      // an intentionally absent document, but its exact status can vary with
-      // Firestore rules, quotas, and backend availability. Restricting success
-      // to a few response codes causes connected Wi-Fi/mobile-data users to be
-      // incorrectly held on the offline screen.
+      // Any completed HTTPS response proves DNS, TLS, and upstream internet
+      // access are working. Probe endpoints may intentionally return an empty,
+      // unauthorized, or missing response, so the exact status is irrelevant.
       return response.statusCode >= 100 && response.statusCode < 600;
     } catch (_) {
       return false;
