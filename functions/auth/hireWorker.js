@@ -21,8 +21,7 @@
 const functions = require("firebase-functions/v1");
 const admin = require("firebase-admin");
 const {
-    employeeIdCandidates,
-    generateUniqueEmployeeId,
+    allocateEmployeeId,
     idToEmail,
 } = require("../utils/employeeId");
 
@@ -75,15 +74,13 @@ exports.hireWorker = functions.https.onCall(async (data, context) => {
     }
 
     const existingApplicantUid = String(application.applicantUid || "").trim();
-    let employeeId = "";
-    if (existingApplicantUid) {
-        const existingProfile = await db.collection("users").doc(existingApplicantUid).get();
-        const existingData = existingProfile.data() || {};
-        employeeId = employeeIdCandidates(
-            existingData.employeeId || existingData.workerId
-        )[0] || "";
-    }
-    employeeId = employeeId || await generateUniqueEmployeeId(db);
+    const employeeId = await allocateEmployeeId(
+        db,
+        `job-application:${applicationId}`,
+        existingApplicantUid
+            ? { userRef: db.collection("users").doc(existingApplicantUid) }
+            : undefined
+    );
     if (!employeeId) {
         throw new functions.https.HttpsError("resource-exhausted", "No four-digit Employee IDs are currently available.");
     }

@@ -3,7 +3,7 @@ const admin = require("firebase-admin");
 const nodemailer = require("nodemailer");
 const cors = require("cors")({ origin: true });
 const crypto = require("crypto");
-const { employeeIdCandidates, generateUniqueEmployeeId } = require("../utils/employeeId");
+const { allocateEmployeeId } = require("../utils/employeeId");
 
 // ─── Setup Nodemailer Transporter ─────────────────────────────
 // Credentials come from function-scoped Secret Manager values
@@ -214,12 +214,11 @@ exports.verifyEmailOtp = functions.https.onCall(async (data, context) => {
             }
             
             const userRef = admin.firestore().collection("users").doc(uid);
-            const existingProfile = await userRef.get();
-            const existingData = existingProfile.data() || {};
-            const existingCandidates = employeeIdCandidates(
-                existingData.employeeId || existingData.workerId
+            const employeeId = await allocateEmployeeId(
+                admin.firestore(),
+                `user:${uid}`,
+                { userRef }
             );
-            const employeeId = existingCandidates[0] || await generateUniqueEmployeeId(admin.firestore());
             if (!employeeId) {
                 throw new functions.https.HttpsError(
                     "resource-exhausted",
@@ -232,8 +231,6 @@ exports.verifyEmailOtp = functions.https.onCall(async (data, context) => {
                     name: fullName,
                     fullName,
                     email,
-                    employeeId,
-                    workerId: employeeId,
                     emailVerified: true,
                     accountSetupComplete: true,
                     emailVerifiedAt: admin.firestore.FieldValue.serverTimestamp(),

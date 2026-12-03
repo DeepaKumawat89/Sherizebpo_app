@@ -1,6 +1,6 @@
 const functions = require("firebase-functions/v1");
 const admin = require("firebase-admin");
-const { generateUniqueEmployeeId, idToEmail } = require("../utils/employeeId");
+const { allocateEmployeeId, idToEmail } = require("../utils/employeeId");
 const { validateActiveManager } = require("../utils/teamLeaderAccess");
 
 exports.createEmployeeAccount = functions.https.onCall(async (data, context) => {
@@ -22,7 +22,12 @@ exports.createEmployeeAccount = functions.https.onCall(async (data, context) => 
     const db = admin.firestore();
     await validateActiveManager(db, context.auth.uid);
 
-    const employeeId = await generateUniqueEmployeeId(db);
+    const requestId = String(data?.requestId || "").trim();
+    const registrationKey = requestId || contactEmail || phone || fullName.toLowerCase();
+    const employeeId = await allocateEmployeeId(
+        db,
+        `manager:${context.auth.uid}:employee:${registrationKey}`
+    );
     if (!employeeId) {
         throw new functions.https.HttpsError("resource-exhausted", "No Employee IDs are currently available.");
     }

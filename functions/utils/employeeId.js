@@ -1,4 +1,7 @@
+const crypto = require("crypto");
+
 const EMPLOYEE_LOGIN_DOMAIN = "sherize.app";
+const MAX_ALLOCATION_ATTEMPTS = 100;
 
 function employeeIdCandidates(value) {
     const compact = String(value || "").trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
@@ -16,32 +19,89 @@ function idToEmail(employeeId) {
     return `${local}@${EMPLOYEE_LOGIN_DOMAIN}`;
 }
 
-async function generateUniqueEmployeeId(db) {
-    for (let attempt = 0; attempt < 100; attempt++) {
-        const employeeId = `SHR-${1000 + Math.floor(Math.random() * 9000)}`;
-        const candidates = employeeIdCandidates(employeeId);
-        let isDuplicate = false;
-        for (const field of ["employeeId", "workerId"]) {
-            for (const candidate of candidates) {
-                const duplicate = await db.collection("users")
-                    .where(field, "==", candidate)
-                    .limit(1)
-                    .get();
-                if (!duplicate.empty) {
-                    isDuplicate = true;
-                    break;
+function existingEmployeeId(data = {}) {
+    for (const value of [data.employeeId, data.workerId]) {
+        const employeeId = String(value || "").trim();
+        if (employeeIdCandidates(employeeId).length > 0) return employeeId;
+    }
+    return "";
+}
+
+function allocationDocumentId(ownerKey) {
+    return crypto.createHash("sha256").update(ownerKey).digest("hex");
+}
+
+function reservationDocumentId(employeeId) {
+    return employeeIdCandidates(employeeId)[0];
+}
+
+/**
+ * Atomically reserves a globally unique Employee ID for one registration.
+ *
+ * `ownerKey` must be stable across retries (normally the Firebase Auth uid).
+ * When `userRef` is supplied, a newly allocated ID is assigned to that profile
+ * in the same transaction. Existing profile IDs are returned unchanged.
+ */
+async function allocateEmployeeId(db, ownerKey, { userRef = null } = {}) {
+    const normalizedOwnerKey = String(ownerKey || "").trim();
+    if (!normalizedOwnerKey) throw new Error("An Employee ID allocation owner is required.");
+
+    const ownerId = allocationDocumentId(normalizedOwnerKey);
+    const allocationRef = db.collection("employee_id_allocations").doc(ownerId);
+
+    for (let attempt = 0; attempt < MAX_ALLOCATION_ATTEMPTS; attempt++) {
+        const candidate = `SHR-${1000 + Math.floor(Math.random() * 9000)}`;
+        const result = await db.runTransaction(async (transaction) => {
+            const allocationSnap = await transaction.get(allocationRef);
+            const allocatedId = allocationSnap.exists
+                ? existingEmployeeId({ employeeId: allocationSnap.data()?.employeeId })
+                : "";
+
+            const userSnap = userRef ? await transaction.get(userRef) : null;
+            const profileId = userSnap?.exists ? existingEmployeeId(userSnap.data()) : "";
+            const employeeId = allocatedId || profileId || candidate;
+            const reservationRef = db.collection("employee_id_reservations")
+                .doc(reservationDocumentId(employeeId));
+            const reservationSnap = await transaction.get(reservationRef);
+
+            // Existing IDs are preserved while reservations are introduced
+            // alongside legacy profiles. New IDs require an unclaimed document.
+            if (!allocatedId && !profileId && reservationSnap.exists) return null;
+
+            if (!allocatedId && !profileId) {
+                const candidates = employeeIdCandidates(employeeId);
+                for (const field of ["employeeId", "workerId"]) {
+                    for (const value of candidates) {
+                        const duplicate = await transaction.get(
+                            db.collection("users").where(field, "==", value).limit(1)
+                        );
+                        if (!duplicate.empty) return null;
+                    }
                 }
             }
-            if (isDuplicate) break;
-        }
-        if (!isDuplicate) return employeeId;
+
+            const reservationOwner = reservationSnap.exists
+                ? String(reservationSnap.data()?.ownerId || "")
+                : "";
+            if (!reservationSnap.exists || reservationOwner === ownerId) {
+                transaction.set(reservationRef, { employeeId, ownerId }, { merge: true });
+            }
+            transaction.set(allocationRef, { employeeId, ownerId }, { merge: true });
+
+            if (userRef && !profileId) {
+                transaction.set(userRef, { employeeId, workerId: employeeId }, { merge: true });
+            }
+            return employeeId;
+        });
+
+        if (result) return result;
     }
     return null;
 }
 
 module.exports = {
     EMPLOYEE_LOGIN_DOMAIN,
+    allocateEmployeeId,
     employeeIdCandidates,
-    generateUniqueEmployeeId,
     idToEmail,
 };

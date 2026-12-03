@@ -911,6 +911,9 @@ exports.resetUserPassword = resetUserPassword;
 const { createEmployeeAccount } = require("./auth/createEmployeeAccount");
 exports.createEmployeeAccount = createEmployeeAccount;
 
+const { ensureEmployeeId } = require("./auth/ensureEmployeeId");
+exports.ensureEmployeeId = ensureEmployeeId;
+
 const { hireWorker } = require("./auth/hireWorker");
 exports.hireWorker = hireWorker;
 

@@ -49,14 +49,14 @@ class _KycInfo {
     switch (raw.toLowerCase()) {
       case 'submitted':
       case 'under review':
-        return _KycInfo('Under Review', AppColors.info);
+        return const _KycInfo('Under Review', AppColors.info);
       case 'approved':
       case 'verified':
-        return _KycInfo('Verified', AppColors.success);
+        return const _KycInfo('Verified', AppColors.success);
       case 'rejected':
-        return _KycInfo('Rejected', AppColors.error);
+        return const _KycInfo('Rejected', AppColors.error);
       default:
-        return _KycInfo('KYC Pending', AppColors.warning);
+        return const _KycInfo('KYC Pending', AppColors.warning);
     }
   }
 }
@@ -969,7 +969,8 @@ class ProfileHeader extends StatelessWidget {
                   color: Colors.white,
                   borderRadius: BorderRadius.circular(AppSizes.radiusXl),
                   border: Border.all(
-                    color: AppColors.border.withValues(alpha: 0.65),
+                    color: AppColors.primary,
+                    width: 2,
                   ),
                   boxShadow: [
                     BoxShadow(
@@ -1027,15 +1028,6 @@ class ProfileHeader extends StatelessWidget {
                             ),
                           ),
                         ],
-                      ),
-                    ),
-                    const Positioned(
-                      left: 0,
-                      right: 0,
-                      bottom: 0,
-                      child: SizedBox(
-                        height: 2,
-                        child: ColoredBox(color: AppColors.primary),
                       ),
                     ),
                   ],
