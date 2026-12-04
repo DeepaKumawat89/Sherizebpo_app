@@ -62,7 +62,11 @@ class _KycInfo {
 }
 
 class _ProfileData {
-  _ProfileData(this.raw, {String? authPhone}) {
+  _ProfileData(
+    this.raw, {
+    String? authPhone,
+    DateTime? authCreatedAt,
+  }) {
     name = _text(['fullName', 'name'], 'No Name');
     phone = _text(['phone', 'phoneNumber'], authPhone ?? 'No Phone');
     imageUrl = _text(['profileImage', 'profileImageUrl', 'avatar_url'], '');
@@ -73,6 +77,10 @@ class _ProfileData {
 
     final id = (raw['employeeId'] ?? '').toString().trim();
     employeeId = id.isNotEmpty ? id : (raw['workerId'] ?? '').toString().trim();
+    joinedDate = _formatJoinedDate(
+      raw['createdAt'] ?? raw['joinedAt'] ?? raw['joinedDate'],
+      authCreatedAt,
+    );
   }
 
   final Map<String, dynamic> raw;
@@ -80,6 +88,7 @@ class _ProfileData {
   late final String phone;
   late final String imageUrl;
   late final String employeeId;
+  late final String joinedDate;
   late final String initial;
   late final _KycInfo kyc;
   late final num earnings;
@@ -98,6 +107,37 @@ class _ProfileData {
 
   static num _toNum(Object? value) =>
       value is num ? value : num.tryParse('${value ?? ''}') ?? 0;
+
+  static String _formatJoinedDate(Object? value, DateTime? fallback) {
+    DateTime? date;
+    if (value is Timestamp) {
+      date = value.toDate();
+    } else if (value is DateTime) {
+      date = value;
+    } else if (value is String) {
+      date = DateTime.tryParse(value);
+    }
+    date ??= fallback;
+    if (date == null) return 'Joined date unavailable';
+
+    const months = [
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
+    ];
+    final localDate = date.toLocal();
+    return 'Joined  •  ${localDate.day} ${months[localDate.month - 1]} '
+        '${localDate.year}';
+  }
 }
 
 // ─── Screen ────────────────────────────────────────────────────
@@ -158,6 +198,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           final profile = _ProfileData(
             snapshot.data?.data() ?? const {},
             authPhone: _user?.phoneNumber,
+            authCreatedAt: _user?.metadata.creationTime,
           );
           return _ProfileBody(profile: profile, onLogout: _handleLogout);
         },
@@ -243,8 +284,10 @@ class _ProfileBody extends StatelessWidget {
         ProfileHeader(
           userName: profile.name,
           employeeId: profile.employeeId,
+          phone: profile.phone,
           initial: profile.initial,
           profileImageUrl: profile.imageUrl,
+          joinedDate: profile.joinedDate,
           kycStatus: kyc.label,
           kycColor: kyc.color,
         ),
@@ -915,16 +958,20 @@ class ProfileHeader extends StatelessWidget {
     super.key,
     required this.userName,
     required this.employeeId,
+    required this.phone,
     required this.initial,
     required this.profileImageUrl,
+    required this.joinedDate,
     required this.kycStatus,
     required this.kycColor,
   });
 
   final String userName;
   final String employeeId;
+  final String phone;
   final String initial;
   final String profileImageUrl;
+  final String joinedDate;
   final String kycStatus;
   final Color kycColor;
 
@@ -985,8 +1032,100 @@ class ProfileHeader extends StatelessWidget {
                 child: Stack(
                   fit: StackFit.expand,
                   children: [
+                    Positioned.fill(
+                      child: IgnorePointer(
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              begin: Alignment.topRight,
+                              end: Alignment.bottomLeft,
+                              colors: [
+                                AppColors.primary.withValues(alpha: 0.07),
+                                AppColors.primary.withValues(alpha: 0),
+                              ],
+                              stops: const [0, 0.62],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    Positioned(
+                      left: -44,
+                      top: -58,
+                      child: IgnorePointer(
+                        child: Container(
+                          width: 164,
+                          height: 164,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color: AppColors.primary.withValues(alpha: 0.05),
+                              width: 40,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    Positioned(
+                      left: 20,
+                      top: -34,
+                      child: IgnorePointer(
+                        child: Container(
+                          width: 96,
+                          height: 96,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color: AppColors.primary.withValues(alpha: 0.03),
+                              width: 40,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    Positioned(
+                      right: 12,
+                      top: 54,
+                      child: IgnorePointer(
+                        child: Column(
+                          children: [
+                            for (var row = 0; row < 4; row++)
+                              Row(
+                                children: [
+                                  for (var column = 0; column < 6; column++)
+                                    Container(
+                                      width: 3,
+                                      height: 3,
+                                      margin: const EdgeInsets.all(4),
+                                      decoration: BoxDecoration(
+                                        color: AppColors.primary.withValues(
+                                          alpha: 0.04 + (column * 0.004),
+                                        ),
+                                        shape: BoxShape.circle,
+                                      ),
+                                    ),
+                                ],
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    Positioned(
+                      right: -16,
+                      bottom: -20,
+                      child: IgnorePointer(
+                        child: Icon(
+                          LucideIcons.contact,
+                          size: 112,
+                          color: AppColors.primary.withValues(alpha: 0.045),
+                        ),
+                      ),
+                    ),
                     Padding(
-                      padding: EdgeInsets.all(
+                      padding: EdgeInsets.fromLTRB(
+                        compact ? AppSizes.md : AppSizes.base,
+                        (compact ? AppSizes.md : AppSizes.base) + AppSizes.base,
+                        compact ? AppSizes.md : AppSizes.base,
                         compact ? AppSizes.md : AppSizes.base,
                       ),
                       child: Row(
@@ -1013,23 +1152,94 @@ class ProfileHeader extends StatelessWidget {
                                   ),
                                 ),
                                 const SizedBox(height: AppSizes.xs),
-                                Text(
-                                  employeeId.isEmpty
-                                      ? 'Employee ID not assigned'
-                                      : 'Employee ID  •  $employeeId',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: theme.textTheme.bodySmall?.copyWith(
-                                    color: AppColors.textMuted,
-                                    fontWeight: FontWeight.w600,
+                                if (employeeId.isEmpty)
+                                  Text(
+                                    'Employee ID not assigned',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: theme.textTheme.bodySmall?.copyWith(
+                                      color: AppColors.textMuted,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  )
+                                else
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: AppSizes.sm,
+                                      vertical: AppSizes.xs,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: AppColors.primarySoft,
+                                      borderRadius: BorderRadius.circular(
+                                        AppSizes.radiusRound,
+                                      ),
+                                      border: Border.all(
+                                        color: AppColors.primary
+                                            .withValues(alpha: 0.14),
+                                      ),
+                                    ),
+                                    child: Text(
+                                      'Employee ID  •  $employeeId',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style:
+                                          theme.textTheme.bodySmall?.copyWith(
+                                        color: AppColors.primaryDark,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
                                   ),
-                                ),
                                 const SizedBox(height: AppSizes.sm),
-                                _KycBadge(status: kycStatus, color: kycColor),
+                                Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    const Icon(
+                                      LucideIcons.calendarDays,
+                                      size: 13,
+                                      color: AppColors.textMuted,
+                                    ),
+                                    const SizedBox(width: AppSizes.xs),
+                                    Flexible(
+                                      child: Text(
+                                        joinedDate,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: theme.textTheme.bodySmall
+                                            ?.copyWith(
+                                          color: AppColors.textMuted,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
                               ],
                             ),
                           ),
                         ],
+                      ),
+                    ),
+                    Positioned(
+                      top: AppSizes.md,
+                      left: AppSizes.md,
+                      child: _ProfileContactPill(
+                        icon: LucideIcons.phone,
+                        value: phone,
+                        maxWidth: compact ? 144 : 184,
+                        minHeight: 26,
+                      ),
+                    ),
+                    Positioned(
+                      top: AppSizes.md,
+                      right: AppSizes.md,
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(
+                          maxWidth: compact ? 116 : 144,
+                        ),
+                        child: _KycBadge(
+                          status: kycStatus,
+                          color: kycColor,
+                        ),
                       ),
                     ),
                   ],
@@ -1195,7 +1405,10 @@ class _ProfileAvatar extends StatelessWidget {
         decoration: BoxDecoration(
           color: Colors.white,
           shape: BoxShape.circle,
-          border: Border.all(color: AppColors.primary.withValues(alpha: 0.22)),
+          border: Border.all(
+            color: AppColors.primary.withValues(alpha: 0.68),
+            width: 1.25,
+          ),
         ),
         child: ClipOval(
           child: imageUrl.isEmpty
@@ -1215,6 +1428,83 @@ class _ProfileAvatar extends StatelessWidget {
   }
 }
 
+class _ProfileContactPill extends StatelessWidget {
+  const _ProfileContactPill({
+    required this.icon,
+    required this.value,
+    required this.maxWidth,
+    required this.minHeight,
+  });
+
+  final IconData icon;
+  final String value;
+  final double maxWidth;
+  final double minHeight;
+
+  @override
+  Widget build(BuildContext context) {
+    return ConstrainedBox(
+      constraints: BoxConstraints(
+        maxWidth: maxWidth,
+        minHeight: minHeight,
+      ),
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(5, 2, AppSizes.sm, 2),
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            colors: [
+              AppColors.primary.withValues(alpha: 0.10),
+              AppColors.primary.withValues(alpha: 0.04),
+            ],
+          ),
+          borderRadius: BorderRadius.circular(AppSizes.radiusRound),
+          border: Border.all(
+            color: AppColors.primary.withValues(alpha: 0.16),
+          ),
+          boxShadow: [
+            BoxShadow(
+              color: AppColors.primary.withValues(alpha: 0.08),
+              blurRadius: 12,
+              offset: const Offset(0, 3),
+            ),
+          ],
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: minHeight - 8,
+              height: minHeight - 8,
+              decoration: BoxDecoration(
+                color: AppColors.primary.withValues(alpha: 0.13),
+                shape: BoxShape.circle,
+              ),
+              child: Icon(
+                icon,
+                size: minHeight == 26 ? 11 : 12,
+                color: AppColors.primaryDark,
+              ),
+            ),
+            const SizedBox(width: 6),
+            Flexible(
+              child: Text(
+                value,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: AppColors.primaryDark,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                    ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class _KycBadge extends StatelessWidget {
   const _KycBadge({required this.status, required this.color});
 
@@ -1224,9 +1514,10 @@ class _KycBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
+      constraints: const BoxConstraints(minHeight: 26),
       padding: const EdgeInsets.symmetric(
         horizontal: AppSizes.sm,
-        vertical: AppSizes.xs,
+        vertical: 2,
       ),
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.10),

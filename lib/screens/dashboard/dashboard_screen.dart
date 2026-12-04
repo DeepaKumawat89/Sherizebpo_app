@@ -148,6 +148,7 @@ class _DashboardScreenState extends State<DashboardScreen>
     }
 
     return Scaffold(
+      extendBody: true,
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: IndexedStack(
         index: _currentTab,
@@ -320,7 +321,9 @@ class _HomeTabState extends State<_HomeTab> {
             hPad,
             AppSizes.xl,
             hPad,
-            AppSizes.xxxl,
+            AppSizes.xxxl +
+                72 +
+                MediaQuery.viewPaddingOf(context).bottom,
           ),
           sliver: SliverList(
             delegate: SliverChildListDelegate([

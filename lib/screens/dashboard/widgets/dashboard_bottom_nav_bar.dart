@@ -27,44 +27,50 @@ class DashboardBottomNavBar extends StatelessWidget {
     final isDark = theme.brightness == Brightness.dark;
 
     return SafeArea(
-      minimum: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-      child: Container(
-        height: 72,
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(AppSizes.radiusRound),
-          boxShadow: [
-            BoxShadow(
-              color: AppColors.secondary.withValues(alpha: isDark ? 0.28 : 0.14),
-              blurRadius: 26,
-              offset: const Offset(0, 10),
-            ),
-          ],
-        ),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(AppSizes.radiusRound),
-          child: BackdropFilter(
-            filter: ui.ImageFilter.blur(sigmaX: 16, sigmaY: 16),
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: theme.colorScheme.surface
-                    .withValues(alpha: isDark ? 0.80 : 0.88),
-                borderRadius: BorderRadius.circular(AppSizes.radiusRound),
-                border: Border.all(
-                  color: Colors.white.withValues(alpha: isDark ? 0.10 : 0.88),
-                ),
+      top: false,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(24, 0, 24, 12),
+        child: Container(
+          height: 72,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(AppSizes.radiusRound),
+            boxShadow: [
+              BoxShadow(
+                color: AppColors.secondary
+                    .withValues(alpha: isDark ? 0.28 : 0.14),
+                blurRadius: 26,
+                offset: const Offset(0, 10),
               ),
-              child: Padding(
-                padding: const EdgeInsets.all(5),
-                child: Row(
-                  children: [
-                    for (var i = 0; i < _items.length; i++)
-                      _NavItem(
-                        icon: _items[i].$1,
-                        label: _items[i].$2,
-                        isActive: selectedIndex == i,
-                        onTap: () => onTap(i),
-                      ),
-                  ],
+            ],
+          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(AppSizes.radiusRound),
+            child: BackdropFilter(
+              filter: ui.ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: theme.colorScheme.surface
+                      .withValues(alpha: isDark ? 0.80 : 0.88),
+                  borderRadius: BorderRadius.circular(AppSizes.radiusRound),
+                  border: Border.all(
+                    color: Colors.white.withValues(
+                      alpha: isDark ? 0.10 : 0.88,
+                    ),
+                  ),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.all(5),
+                  child: Row(
+                    children: [
+                      for (var i = 0; i < _items.length; i++)
+                        _NavItem(
+                          icon: _items[i].$1,
+                          label: _items[i].$2,
+                          isActive: selectedIndex == i,
+                          onTap: () => onTap(i),
+                        ),
+                    ],
+                  ),
                 ),
               ),
             ),

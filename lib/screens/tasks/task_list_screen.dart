@@ -156,6 +156,9 @@ class _TaskListScreenState extends State<TaskListScreen>
   // (TSK-XXXX) or title instead of scrolling the whole marketplace.
   Widget _buildTaskSearchField() {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final outlineColor = isDark
+        ? Colors.white.withValues(alpha: 0.28)
+        : AppColors.textLabel.withValues(alpha: 0.65);
     return Padding(
       padding: EdgeInsets.fromLTRB(
         _hPad,
@@ -166,12 +169,7 @@ class _TaskListScreenState extends State<TaskListScreen>
       child: Container(
         decoration: BoxDecoration(
           color: Theme.of(context).cardColor,
-          borderRadius: BorderRadius.circular(AppSizes.radiusXl),
-          border: Border.all(
-            color: isDark
-                ? Colors.white.withValues(alpha: 0.08)
-                : AppColors.border.withValues(alpha: 0.7),
-          ),
+          borderRadius: BorderRadius.circular(AppSizes.radiusRound),
           boxShadow: isDark ? null : AppDecorations.shadowSm,
         ),
         child: TextField(
@@ -185,7 +183,7 @@ class _TaskListScreenState extends State<TaskListScreen>
             color: isDark ? Colors.white : AppColors.textDark,
           ),
           decoration: InputDecoration(
-            hintText: 'Search by Task ID (e.g. TSK-1234) or title',
+            hintText: 'Search by Task ID',
             hintStyle: TextStyle(
               fontSize: 14,
               fontWeight: FontWeight.w400,
@@ -219,23 +217,24 @@ class _TaskListScreenState extends State<TaskListScreen>
                 : null,
             isDense: true,
             filled: true,
-            fillColor: Colors.transparent,
+            fillColor: isDark
+                ? Colors.white.withValues(alpha: 0.06)
+                : AppColors.surfaceVariant,
             contentPadding: const EdgeInsets.symmetric(
               horizontal: AppSizes.base,
               vertical: AppSizes.base,
             ),
             border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(AppSizes.radiusXl),
-              borderSide: BorderSide.none,
+              borderRadius: BorderRadius.circular(AppSizes.radiusRound),
+              borderSide: BorderSide(color: outlineColor),
             ),
             enabledBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(AppSizes.radiusXl),
-              borderSide: BorderSide.none,
+              borderRadius: BorderRadius.circular(AppSizes.radiusRound),
+              borderSide: BorderSide(color: outlineColor),
             ),
             focusedBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(AppSizes.radiusXl),
-              borderSide:
-                  const BorderSide(color: AppColors.primary, width: 1.5),
+              borderRadius: BorderRadius.circular(AppSizes.radiusRound),
+              borderSide: BorderSide(color: outlineColor, width: 1.5),
             ),
           ),
         ),
