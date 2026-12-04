@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:ui' as ui;
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -20,6 +19,7 @@ import '../jobs/applicant_home_screen.dart';
 import '../profile/profile_screen.dart';
 import '../tasks/task_list_screen.dart';
 import 'widgets/daily_progress_card.dart';
+import 'widgets/dashboard_bottom_nav_bar.dart';
 
 typedef _JsonMap = Map<String, dynamic>;
 typedef _DocSnap = DocumentSnapshot<_JsonMap>;
@@ -166,9 +166,9 @@ class _DashboardScreenState extends State<DashboardScreen>
           _visitedTabs[2] ? const ProfileScreen() : const SizedBox.shrink(),
         ],
       ),
-      bottomNavigationBar: _BottomNav(
-        currentTab: _currentTab,
-        onSelect: _selectTab,
+      bottomNavigationBar: DashboardBottomNavBar(
+        selectedIndex: _currentTab,
+        onTap: _selectTab,
       ),
     );
   }
@@ -1009,139 +1009,3 @@ class _QuickActionCard extends StatelessWidget {
     );
   }
 }
-
-// ═══════════════════════════════════════════════════════════
-// BOTTOM NAV
-// ═══════════════════════════════════════════════════════════
-class _BottomNav extends StatelessWidget {
-  const _BottomNav({required this.currentTab, required this.onSelect});
-
-  final int currentTab;
-  final ValueChanged<int> onSelect;
-
-  static const _items = [
-    (LucideIcons.home, 'Home'),
-    (LucideIcons.clipboardList, 'Task'),
-    (LucideIcons.user, 'Profile'),
-  ];
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
-
-    return SafeArea(
-      minimum: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-      child: Container(
-        height: 72,
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(AppSizes.radiusRound),
-          boxShadow: [
-            BoxShadow(
-              color: AppColors.secondary.withValues(alpha: isDark ? 0.28 : 0.14),
-              blurRadius: 26,
-              offset: const Offset(0, 10),
-            ),
-          ],
-        ),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(AppSizes.radiusRound),
-          child: BackdropFilter(
-            filter: ui.ImageFilter.blur(sigmaX: 16, sigmaY: 16),
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: theme.colorScheme.surface
-                    .withValues(alpha: isDark ? 0.80 : 0.88),
-                borderRadius: BorderRadius.circular(AppSizes.radiusRound),
-                border: Border.all(
-                  color: Colors.white.withValues(alpha: isDark ? 0.10 : 0.88),
-                ),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.all(5),
-                child: Row(
-                  children: [
-                    for (var i = 0; i < _items.length; i++)
-                      _NavItem(
-                        icon: _items[i].$1,
-                        label: _items[i].$2,
-                        isActive: currentTab == i,
-                        onTap: () => onSelect(i),
-                      ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _NavItem extends StatelessWidget {
-  const _NavItem({
-    required this.icon,
-    required this.label,
-    required this.isActive,
-    required this.onTap,
-  });
-
-  final IconData icon;
-  final String label;
-  final bool isActive;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final activeColor = isDark ? AppColors.primaryLight : AppColors.primary;
-    final inactiveColor = isDark ? Colors.white54 : AppColors.navInactive;
-    final color = isActive ? activeColor : inactiveColor;
-
-    return Expanded(
-      child: Semantics(
-        button: true,
-        selected: isActive,
-        label: label,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 220),
-          curve: Curves.easeOut,
-          margin: const EdgeInsets.symmetric(horizontal: 2),
-          decoration: BoxDecoration(
-            color: isActive
-                ? activeColor.withValues(alpha: isDark ? 0.18 : 0.10)
-                : Colors.transparent,
-            borderRadius: BorderRadius.circular(AppSizes.radiusRound),
-            border: isActive
-                ? Border.all(color: activeColor.withValues(alpha: 0.18))
-                : null,
-          ),
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: onTap,
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(icon, size: isActive ? 22 : 21, color: color),
-                const SizedBox(height: 4),
-                DefaultTextStyle(
-                  style: TextStyle(
-                    fontSize: 11,
-                    height: 1,
-                    fontWeight: isActive ? FontWeight.w800 : FontWeight.w500,
-                    color: color,
-                  ),
-                  child: Text(label),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-// ═══════════════════════════════════════════════════════════
-// ═══════════════════════════════════════════════════════════

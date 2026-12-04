@@ -253,9 +253,11 @@ class _ProfileBody extends StatelessWidget {
           sliver: SliverList.list(
             children: [
               _EarningsStat(earnings: profile.earnings),
-              const SizedBox(height: AppSizes.md),
-              _KycBanner(kyc: kyc),
-              const SizedBox(height: AppSizes.xxl),
+              if (!kyc.isVerified) ...[
+                const SizedBox(height: AppSizes.md),
+                _KycBanner(kyc: kyc),
+                const SizedBox(height: AppSizes.xxl),
+              ],
               _SectionCard(
                 title: 'Personal & Work Information',
                 dividerIndent: 76,
@@ -970,7 +972,7 @@ class ProfileHeader extends StatelessWidget {
                   borderRadius: BorderRadius.circular(AppSizes.radiusXl),
                   border: Border.all(
                     color: AppColors.primary,
-                    width: 2,
+                    width: 1.5,
                   ),
                   boxShadow: [
                     BoxShadow(
