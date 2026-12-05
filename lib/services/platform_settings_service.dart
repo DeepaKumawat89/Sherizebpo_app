@@ -16,6 +16,7 @@ class PlatformSettingsService extends ChangeNotifier {
   bool _maintenanceMode = false;
   bool _earningsSystemEnabled = true;
   String _announcement = '';
+  bool _isCheckingMaintenanceStatus = false;
 
   bool _isInitialized = false;
   StreamSubscription<DocumentSnapshot>? _sub;
@@ -32,6 +33,7 @@ class PlatformSettingsService extends ChangeNotifier {
   bool get earningsSystemEnabled => _earningsSystemEnabled;
   String get announcement => _announcement;
   bool get isInitialized => _isInitialized;
+  bool get isCheckingMaintenanceStatus => _isCheckingMaintenanceStatus;
 
   void init([FirebaseFirestore? firestore]) {
     if (_authSub != null) return;
@@ -62,14 +64,9 @@ class PlatformSettingsService extends ChangeNotifier {
         (doc) {
       if (session != _session) return;
       if (doc.exists && doc.data() != null) {
-        final data = doc.data()!;
-        _minWithdrawalAmount =
-            (data['minWithdrawalAmount'] ?? 100.0).toDouble();
-        _platformCommission = (data['platformCommission'] ?? 10.0).toDouble();
-        _maxTaskPayout = (data['maxTaskPayout'] ?? 500.0).toDouble();
-        _maintenanceMode = data['maintenanceMode'] ?? false;
-        _earningsSystemEnabled = data['earningsSystemEnabled'] ?? true;
-        _announcement = data['announcement'] ?? '';
+        _applySettings(doc.data()!);
+      } else {
+        _applySettings(const {});
       }
       _isInitialized = true;
       notifyListeners();
@@ -82,6 +79,41 @@ class PlatformSettingsService extends ChangeNotifier {
         notifyListeners();
       }
     });
+  }
+
+  /// Refreshes the platform settings immediately for the maintenance screen.
+  Future<void> checkNow([FirebaseFirestore? firestore]) async {
+    if (_isCheckingMaintenanceStatus) return;
+
+    _isCheckingMaintenanceStatus = true;
+    notifyListeners();
+    try {
+      final doc = await (firestore ?? FirebaseFirestore.instance)
+          .collection('platform_settings')
+          .doc('main')
+          .get();
+      if (doc.exists && doc.data() != null) {
+        _applySettings(doc.data()!);
+      } else {
+        _applySettings(const {});
+      }
+      _isInitialized = true;
+    } catch (error) {
+      debugPrint('Unable to refresh platform settings: $error');
+    } finally {
+      _isCheckingMaintenanceStatus = false;
+      notifyListeners();
+    }
+  }
+
+  void _applySettings(Map<String, dynamic> data) {
+    _minWithdrawalAmount =
+        (data['minWithdrawalAmount'] ?? 100.0).toDouble();
+    _platformCommission = (data['platformCommission'] ?? 10.0).toDouble();
+    _maxTaskPayout = (data['maxTaskPayout'] ?? 500.0).toDouble();
+    _maintenanceMode = data['maintenanceMode'] ?? false;
+    _earningsSystemEnabled = data['earningsSystemEnabled'] ?? true;
+    _announcement = data['announcement'] ?? '';
   }
 
   @override

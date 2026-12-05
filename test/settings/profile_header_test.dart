@@ -64,7 +64,7 @@ void main() {
                   ? AppColors.error
                   : status == 'Under Review'
                       ? AppColors.info
-                      : AppColors.warning,
+                      : AppColors.warning, phone: '', joinedDate: '',
         ),
       ))),
     ));

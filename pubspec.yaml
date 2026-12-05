@@ -1,7 +1,7 @@
 name: human_bpo
 description: Sherize — Production mobile app for task workers.
 publish_to: 'none'
-version: 2.1.5+14
+version: 2.1.5+15
 
 environment:
   sdk: '>=3.0.0 <4.0.0'
@@ -36,6 +36,8 @@ dependencies:
   package_info_plus: ^9.0.1
   firebase_app_check: ^0.4.3
   geolocator: ^14.0.2
+  google_fonts: ^6.3.3
+  app_settings: ^9.0.1
 
 dev_dependencies:
   flutter_test:
@@ -73,5 +75,8 @@ flutter:
   assets:
     - assets/images/
     - assets/images/sherize_logo.png
+    - assets/images/app_update_logo.png
+    - assets/images/no-internet_icon.png
+    - assets/images/maintenance_overlay_icon.png
     - assets/plant_growth_new.mp4
     - assets/icons/

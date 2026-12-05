@@ -374,6 +374,7 @@ import 'services/security_service.dart';
 import 'services/services.dart';
 import 'widgets/app_update_gate.dart';
 import 'widgets/maintenance_overlay.dart';
+import 'widgets/no_internet_gate.dart';
 
 /// Global keys used for navigation and snackbars outside the widget tree.
 final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
@@ -587,11 +588,16 @@ class _SherizeAppState extends State<SherizeApp> with WidgetsBindingObserver {
       ),
     );
     final isLocked = context.select<SecurityService, bool>((s) => s.isLocked);
-    final maintenanceMode =
-        context.select<PlatformSettingsService, bool>((s) => s.maintenanceMode);
+    final maintenance = context.select<PlatformSettingsService,
+        ({bool isChecking, bool isEnabled})>(
+      (s) => (
+        isChecking: s.isCheckingMaintenanceStatus,
+        isEnabled: s.maintenanceMode,
+      ),
+    );
 
     // Maintenance blocks authenticated users except super admins and developers.
-    final shouldBlock = maintenanceMode &&
+    final shouldBlock = maintenance.isEnabled &&
         routing.authenticated &&
         routing.role != 'super_admin' &&
         !routing.developer;
@@ -610,14 +616,33 @@ class _SherizeAppState extends State<SherizeApp> with WidgetsBindingObserver {
       routes: AppRoutes.routes,
       onGenerateRoute: AppRoutes.onGenerateRoute,
       navigatorObservers: [AppRoutes.routeObserver],
-      builder: (context, child) => AppUpdateGate(
-        loadingChild: const SplashScreen(),
-        child: Stack(
-          children: [
-            if (child != null)
-              shouldBlock ? const MaintenanceOverlay() : child,
-            if (isLocked) const _LockOverlay(),
-          ],
+      builder: (context, child) => NoInternetGate(
+        startupChild: const SplashScreen(),
+        child: AppUpdateGate(
+          loadingChild: const SplashScreen(),
+          child: Stack(
+            children: [
+              if (child != null)
+                ExcludeFocus(
+                  excluding: shouldBlock,
+                  child: ExcludeSemantics(
+                    excluding: shouldBlock,
+                    child: IgnorePointer(
+                      ignoring: shouldBlock,
+                      child: child,
+                    ),
+                  ),
+                ),
+              if (shouldBlock)
+                MaintenanceOverlay(
+                  isChecking: maintenance.isChecking,
+                  onCheckStatus: () => context
+                      .read<PlatformSettingsService>()
+                      .checkNow(),
+                ),
+              if (isLocked) const _LockOverlay(),
+            ],
+          ),
         ),
       ),
     );

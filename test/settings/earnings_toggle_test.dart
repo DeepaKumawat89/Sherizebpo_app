@@ -132,6 +132,23 @@ void main() {
 
     expect(service.earningsSystemEnabled, isTrue);
   });
+
+  test('check status refreshes and clears maintenance mode', () async {
+    final fake = FakeFirebaseFirestore();
+    final doc = fake.collection('platform_settings').doc('main');
+    await doc.set({'maintenanceMode': true});
+    final service = PlatformSettingsService();
+    addTearDown(service.dispose);
+
+    await service.checkNow(fake);
+    expect(service.maintenanceMode, isTrue);
+    expect(service.isCheckingMaintenanceStatus, isFalse);
+
+    await doc.update({'maintenanceMode': false});
+    await service.checkNow(fake);
+    expect(service.maintenanceMode, isFalse);
+    expect(service.isCheckingMaintenanceStatus, isFalse);
+  });
 }
 
 class _TestAuth implements FirebaseAuth {
