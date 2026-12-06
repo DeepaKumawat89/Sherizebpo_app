@@ -159,12 +159,16 @@ class NoInternetGate extends StatelessWidget {
     super.key,
     required this.child,
     this.startupChild,
+    this.showCheckingOverlay = true,
+    this.showOfflineOverlay = true,
     this.onOpenSettings = _openWifiSettings,
     this.iconAsset = 'assets/images/no-internet_icon.png',
   });
 
   final Widget child;
   final Widget? startupChild;
+  final bool showCheckingOverlay;
+  final bool showOfflineOverlay;
   final Future<void> Function() onOpenSettings;
   final String iconAsset;
 
@@ -173,7 +177,10 @@ class NoInternetGate extends StatelessWidget {
     final (status, isOffline, isChecking) = context.select<
         NetworkConnectivityService,
         (InternetStatus, bool, bool)>((s) => (s.status, s.isOffline, s.isChecking));
-    final blocked = status != InternetStatus.online;
+    final showingCheck =
+        showCheckingOverlay && status == InternetStatus.checking;
+    final showingOffline = showOfflineOverlay && isOffline;
+    final blocked = showingCheck || showingOffline;
 
     return Stack(
       fit: StackFit.expand,
@@ -185,9 +192,9 @@ class NoInternetGate extends StatelessWidget {
             child: IgnorePointer(ignoring: blocked, child: child),
           ),
         ),
-        if (status == InternetStatus.checking)
+        if (showingCheck)
           startupChild ?? const SizedBox.shrink()
-        else if (isOffline)
+        else if (showingOffline)
           _NoInternetScreen(
             checking: isChecking,
             iconAsset: iconAsset,

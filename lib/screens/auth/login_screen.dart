@@ -11,6 +11,8 @@ import 'package:provider/provider.dart';
 import '../../core/constants/constants.dart';
 import '../../routes.dart';
 import '../../services/auth_service.dart';
+import '../../services/network_connectivity_service.dart';
+import '../../widgets/no_internet_gate.dart';
 import '../jobs/job_banner_popup.dart';
 import '../jobs/public_jobs_screen.dart';
 
@@ -63,6 +65,7 @@ class _LoginScreenState extends State<LoginScreen> {
   String? _error;
   Timer? _jobPopupTimer;
   bool _jobPopupShown = false;
+  bool _connectivityCheckComplete = false;
 
   // ─── Lifecycle ────────────────────────────────────────────────────────────
 
@@ -71,6 +74,9 @@ class _LoginScreenState extends State<LoginScreen> {
     super.initState();
     _useEmployeeId = widget.useEmployeeId;
     _scheduleJobPopup();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      unawaited(_checkConnectivityOnEntry());
+    });
   }
 
   @override
@@ -84,6 +90,22 @@ class _LoginScreenState extends State<LoginScreen> {
 
   // ─── Job popup ────────────────────────────────────────────────────────────
 
+  Future<void> _checkConnectivityOnEntry() async {
+    try {
+      final network = context.read<NetworkConnectivityService>();
+      // Do not let a reused startup result decide whether Login shows the
+      // popup. Follow it with a fresh probe, then confirm an offline result
+      // once more to filter transient DNS/network initialization failures.
+      await network.checkNow(requireFresh: true);
+      if (network.isOffline) {
+        await network.checkNow(requireFresh: true);
+      }
+    } catch (_) {
+      return;
+    }
+    if (mounted) setState(() => _connectivityCheckComplete = true);
+  }
+
   /// Shows the job banner once, only while this screen is on top and idle.
   void _scheduleJobPopup([Duration delay = _jobPopupDelay]) {
     _jobPopupTimer?.cancel();
@@ -94,6 +116,13 @@ class _LoginScreenState extends State<LoginScreen> {
         return;
       }
       if (_loading) {
+        _scheduleJobPopup(_jobPopupRetryDelay);
+        return;
+      }
+      final network = context.read<NetworkConnectivityService>();
+      if (!_connectivityCheckComplete ||
+          network.isChecking ||
+          !network.isOnline) {
         _scheduleJobPopup(_jobPopupRetryDelay);
         return;
       }
@@ -210,46 +239,54 @@ class _LoginScreenState extends State<LoginScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return PopScope(
-      canPop: Navigator.of(context).canPop(),
-      onPopInvokedWithResult: _onPopInvoked,
-      child: Scaffold(
-        resizeToAvoidBottomInset: true,
-        backgroundColor: AppColors.surface,
-        body: LayoutBuilder(
-          builder: (context, constraints) {
-            final width = constraints.maxWidth;
+    final connectivityCheckRunning =
+        context.select<NetworkConnectivityService, bool>((s) => s.isChecking);
 
-            // Phones: single form column.
-            if (width < _wideBreakpoint) {
+    return NoInternetGate(
+      showCheckingOverlay: false,
+      showOfflineOverlay:
+          _connectivityCheckComplete && !connectivityCheckRunning,
+      child: PopScope(
+        canPop: Navigator.of(context).canPop(),
+        onPopInvokedWithResult: _onPopInvoked,
+        child: Scaffold(
+          resizeToAvoidBottomInset: true,
+          backgroundColor: AppColors.surface,
+          body: LayoutBuilder(
+            builder: (context, constraints) {
+              final width = constraints.maxWidth;
+
+              // Phones: single form column.
+              if (width < _wideBreakpoint) {
+                return AnnotatedRegion<SystemUiOverlayStyle>(
+                  value: SystemUiOverlayStyle.dark,
+                  child: SafeArea(
+                    child: _buildFormPane(compact: width < _compactBreakpoint),
+                  ),
+                );
+              }
+
+              // Tablets/desktop: brand panel + form side by side.
               return AnnotatedRegion<SystemUiOverlayStyle>(
-                value: SystemUiOverlayStyle.dark,
-                child: SafeArea(
-                  child: _buildFormPane(compact: width < _compactBreakpoint),
+                value: SystemUiOverlayStyle.light,
+                child: Row(
+                  children: [
+                    Expanded(
+                      flex: 5,
+                      child: _BrandPanel(title: _title, subtitle: _subtitle),
+                    ),
+                    Expanded(
+                      flex: 6,
+                      child: SafeArea(
+                        left: false,
+                        child: _buildFormPane(compact: false),
+                      ),
+                    ),
+                  ],
                 ),
               );
-            }
-
-            // Tablets/desktop: brand panel + form side by side.
-            return AnnotatedRegion<SystemUiOverlayStyle>(
-              value: SystemUiOverlayStyle.light,
-              child: Row(
-                children: [
-                  Expanded(
-                    flex: 5,
-                    child: _BrandPanel(title: _title, subtitle: _subtitle),
-                  ),
-                  Expanded(
-                    flex: 6,
-                    child: SafeArea(
-                      left: false,
-                      child: _buildFormPane(compact: false),
-                    ),
-                  ),
-                ],
-              ),
-            );
-          },
+            },
+          ),
         ),
       ),
     );

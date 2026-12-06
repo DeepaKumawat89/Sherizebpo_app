@@ -606,9 +606,8 @@ class _SherizeAppState extends State<SherizeApp> with WidgetsBindingObserver {
       routes: AppRoutes.routes,
       onGenerateRoute: AppRoutes.onGenerateRoute,
       navigatorObservers: [AppRoutes.routeObserver],
-      builder: (context, child) => NoInternetGate(
-        startupChild: const SplashScreen(),
-        child: AppUpdateGate(
+      builder: (context, child) {
+        final workspace = AppUpdateGate(
           loadingChild: const SplashScreen(),
           child: Stack(
             children: [
@@ -633,8 +632,13 @@ class _SherizeAppState extends State<SherizeApp> with WidgetsBindingObserver {
               if (isLocked) const _LockOverlay(),
             ],
           ),
-        ),
-      ),
+        );
+        if (!routing.authenticated) return workspace;
+        return NoInternetGate(
+          startupChild: const SplashScreen(),
+          child: workspace,
+        );
+      },
     );
   }
 

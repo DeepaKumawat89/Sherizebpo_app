@@ -59,7 +59,15 @@ class NetworkConnectivityService extends ChangeNotifier {
   }
 
   /// Performs an immediate check. Concurrent retry taps share the same work.
-  Future<void> checkNow() => _check(showProgress: true);
+  /// When [requireFresh] is true, an already-running startup/background probe
+  /// is awaited first and then followed by a new probe.
+  Future<void> checkNow({bool requireFresh = false}) async {
+    final sharedExistingCheck = _activeCheck != null;
+    await _check(showProgress: true);
+    if (requireFresh && sharedExistingCheck && !_disposed) {
+      await _check(showProgress: true);
+    }
+  }
 
   Future<void> _check({required bool showProgress}) {
     if (_disposed) return Future.value();
@@ -77,9 +85,8 @@ class NetworkConnectivityService extends ChangeNotifier {
     _checking = true;
     _showProgress = showProgress;
     if (showProgress && !isOnline) notifyListeners();
-    final check = _performCheck();
-    _activeCheck = check;
-    check.whenComplete(() {
+    late final Future<void> check;
+    check = _performCheck().whenComplete(() {
       if (_disposed) return;
       _activeCheck = null;
       _checking = false;
@@ -88,6 +95,7 @@ class NetworkConnectivityService extends ChangeNotifier {
       if (shouldNotify && !isOnline) notifyListeners();
       _scheduleNextCheck();
     });
+    _activeCheck = check;
     return check;
   }
 
