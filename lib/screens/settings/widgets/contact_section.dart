@@ -6,6 +6,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:image_picker/image_picker.dart';
  
 import '../../../../core/constants/constants.dart';
+import '../../../../core/theme/app_decorations.dart';
 import '../../../../widgets/custom_button.dart';
 import '../../../../widgets/custom_text_field.dart';
 import '../../../../widgets/custom_popup_menu.dart';
@@ -170,6 +171,8 @@ class _ContactSectionState extends State<ContactSection> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              _SupportIntroCard(isDark: isDark),
+              const SizedBox(height: AppSizes.xl),
               // Quick Reach Header
               Row(
                 children: [
@@ -280,15 +283,7 @@ class _ContactSectionState extends State<ContactSection> {
                         ? Colors.white.withValues(alpha: 0.08)
                         : AppColors.textDark.withValues(alpha: 0.06),
                   ),
-                  boxShadow: isDark
-                      ? null
-                      : [
-                          BoxShadow(
-                            color: AppColors.textDark.withValues(alpha: 0.05),
-                            blurRadius: 24,
-                            offset: const Offset(0, 10),
-                          )
-                        ],
+                  boxShadow: isDark ? null : AppDecorations.shadowMd,
                 ),
                 child: Form(
                   key: _formKey,
@@ -603,7 +598,81 @@ class _ContactSectionState extends State<ContactSection> {
     );
   }
 }
- 
+
+class _SupportIntroCard extends StatelessWidget {
+  const _SupportIntroCard({required this.isDark});
+
+  final bool isDark;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(AppSizes.lg),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          colors: isDark
+              ? [
+                  AppColors.primary.withValues(alpha: 0.22),
+                  AppColors.primaryDark.withValues(alpha: 0.08),
+                ]
+              : [
+                  AppColors.primary.withValues(alpha: 0.12),
+                  AppColors.infoBg,
+                ],
+        ),
+        borderRadius: BorderRadius.circular(AppSizes.radiusXl),
+        border: Border.all(
+          color: AppColors.primary.withValues(alpha: isDark ? 0.28 : 0.16),
+        ),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 54,
+            height: 54,
+            decoration: BoxDecoration(
+              color: AppColors.primary,
+              borderRadius: BorderRadius.circular(AppSizes.radiusLg),
+              boxShadow: AppDecorations.primaryShadow(alpha: 0.2),
+            ),
+            child: const Icon(
+              LucideIcons.headphones,
+              color: Colors.white,
+              size: 24,
+            ),
+          ),
+          const SizedBox(width: AppSizes.md),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'How can we help?',
+                  style: TextStyle(
+                    color: isDark ? Colors.white : AppColors.textDark,
+                    fontSize: 18,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: -0.25,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'Reach our support team directly or send us the details below.',
+                  style: TextStyle(
+                    color: isDark ? Colors.white60 : AppColors.textMuted,
+                    fontSize: 13,
+                    height: 1.4,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _QuickContactCard extends StatelessWidget {
   final IconData icon;
   final String title;
@@ -637,6 +706,15 @@ class _QuickContactCard extends StatelessWidget {
         ),
         borderRadius: radius,
         border: Border.all(color: color.withValues(alpha: 0.25)),
+        boxShadow: isDark
+            ? null
+            : [
+                BoxShadow(
+                  color: color.withValues(alpha: 0.09),
+                  blurRadius: 16,
+                  offset: const Offset(0, 7),
+                ),
+              ],
       ),
       child: Material(
         color: Colors.transparent,

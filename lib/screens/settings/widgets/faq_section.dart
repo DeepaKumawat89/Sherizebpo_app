@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:lucide_icons/lucide_icons.dart';
  
 import '../../../../core/constants/constants.dart';
+import '../../../../core/theme/app_decorations.dart';
 import '../../../../models/faq_model.dart';
 import '../../../../services/support_service.dart';
  
@@ -74,6 +75,15 @@ class _FaqSectionState extends State<FaqSection> {
  
     return Column(
       children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(
+            AppSizes.screenPaddingH,
+            AppSizes.md,
+            AppSizes.screenPaddingH,
+            0,
+          ),
+          child: _buildFaqIntro(isDark),
+        ),
         // Search Bar
         Padding(
           padding: const EdgeInsets.fromLTRB(
@@ -170,7 +180,37 @@ class _FaqSectionState extends State<FaqSection> {
             },
           ),
         ),
-        const SizedBox(height: AppSizes.sm),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(
+            AppSizes.screenPaddingH,
+            AppSizes.md,
+            AppSizes.screenPaddingH,
+            AppSizes.xs,
+          ),
+          child: Row(
+            children: [
+              Text(
+                _selectedCategory == 'All'
+                    ? 'Popular questions'
+                    : '$_selectedCategory questions',
+                style: TextStyle(
+                  color: isDark ? Colors.white70 : AppColors.textDark,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              const Spacer(),
+              Text(
+                '${_filteredFaqs.length} ${_filteredFaqs.length == 1 ? 'answer' : 'answers'}',
+                style: TextStyle(
+                  color: isDark ? Colors.white38 : AppColors.textMuted,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
+        ),
  
         // FAQ List
         Expanded(
@@ -182,7 +222,7 @@ class _FaqSectionState extends State<FaqSection> {
                       physics: const BouncingScrollPhysics(),
                       padding: const EdgeInsets.fromLTRB(
                         AppSizes.screenPaddingH,
-                        AppSizes.sm,
+                        AppSizes.xs,
                         AppSizes.screenPaddingH,
                         AppSizes.xxl,
                       ),
@@ -201,6 +241,75 @@ class _FaqSectionState extends State<FaqSection> {
                     ),
         ),
       ],
+    );
+  }
+
+  Widget _buildFaqIntro(bool isDark) {
+    return Container(
+      padding: const EdgeInsets.all(AppSizes.lg),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          colors: isDark
+              ? [
+                  AppColors.primary.withValues(alpha: 0.22),
+                  AppColors.primaryDark.withValues(alpha: 0.08),
+                ]
+              : [
+                  AppColors.primary.withValues(alpha: 0.12),
+                  AppColors.infoBg,
+                ],
+        ),
+        borderRadius: BorderRadius.circular(AppSizes.radiusXl),
+        border: Border.all(
+          color: AppColors.primary.withValues(alpha: isDark ? 0.28 : 0.16),
+        ),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 52,
+            height: 52,
+            decoration: BoxDecoration(
+              color: AppColors.primary,
+              borderRadius: BorderRadius.circular(AppSizes.radiusLg),
+              boxShadow: AppDecorations.primaryShadow(alpha: 0.2),
+            ),
+            child: const Icon(
+              LucideIcons.messageSquare,
+              color: Colors.white,
+              size: 23,
+            ),
+          ),
+          const SizedBox(width: AppSizes.md),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Find answers quickly',
+                  style: TextStyle(
+                    color: isDark ? Colors.white : AppColors.textDark,
+                    fontSize: 17,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: -0.2,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  _allFaqs.isEmpty
+                      ? 'Search common questions about Sherize.'
+                      : 'Explore ${_allFaqs.length} helpful answers from our support team.',
+                  style: TextStyle(
+                    color: isDark ? Colors.white60 : AppColors.textMuted,
+                    fontSize: 13,
+                    height: 1.4,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
  
@@ -278,21 +387,13 @@ class _FaqItem extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: AppSizes.md),
       decoration: BoxDecoration(
         color: Theme.of(context).cardColor,
-        borderRadius: BorderRadius.circular(AppSizes.radiusLg),
+        borderRadius: BorderRadius.circular(AppSizes.radiusXl),
         border: Border.all(
           color: isDark
               ? Colors.white.withValues(alpha: 0.08)
               : AppColors.textDark.withValues(alpha: 0.06),
         ),
-        boxShadow: isDark
-            ? null
-            : [
-                BoxShadow(
-                  color: AppColors.textDark.withValues(alpha: 0.04),
-                  blurRadius: 14,
-                  offset: const Offset(0, 6),
-                )
-              ],
+        boxShadow: isDark ? null : AppDecorations.shadowSm,
       ),
       child: Theme(
         data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
@@ -300,31 +401,31 @@ class _FaqItem extends StatelessWidget {
           iconColor: AppColors.primary,
           collapsedIconColor: isDark ? Colors.white54 : AppColors.textMuted,
           tilePadding: const EdgeInsets.symmetric(
-            horizontal: AppSizes.base,
-            vertical: AppSizes.xs,
+            horizontal: AppSizes.lg,
+            vertical: AppSizes.sm,
           ),
           leading: Container(
-            width: 36,
-            height: 36,
+            width: 40,
+            height: 40,
             decoration: BoxDecoration(
               color: AppColors.primary.withValues(alpha: isDark ? 0.16 : 0.10),
-              borderRadius: BorderRadius.circular(AppSizes.radiusSm),
+              borderRadius: BorderRadius.circular(AppSizes.radiusMd),
             ),
             child: Icon(LucideIcons.helpCircle, size: 18, color: accent),
           ),
           title: Text(
             faq.question,
             style: TextStyle(
-              fontWeight: FontWeight.w600,
+              fontWeight: FontWeight.w700,
               fontSize: 15,
               height: 1.35,
               color: isDark ? Colors.white : AppColors.textDark,
             ),
           ),
           childrenPadding: const EdgeInsets.only(
-            left: AppSizes.base,
-            right: AppSizes.base,
-            bottom: AppSizes.base,
+            left: AppSizes.lg,
+            right: AppSizes.lg,
+            bottom: AppSizes.lg,
           ),
           children: [
             Column(

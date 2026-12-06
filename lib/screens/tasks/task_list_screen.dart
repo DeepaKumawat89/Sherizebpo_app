@@ -1,3 +1,4 @@
+
 import 'dart:async';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cloud_functions/cloud_functions.dart';
@@ -157,12 +158,12 @@ class _TaskListScreenState extends State<TaskListScreen>
   Widget _buildTaskSearchField() {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final outlineColor = isDark
-        ? Colors.white.withValues(alpha: 0.28)
-        : AppColors.textLabel.withValues(alpha: 0.65);
+        ? Colors.white.withValues(alpha: 0.12)
+        : AppColors.border.withValues(alpha: 0.9);
     return Padding(
       padding: EdgeInsets.fromLTRB(
         _hPad,
-        AppSizes.sm,
+        AppSizes.base,
         _hPad,
         0,
       ),
@@ -170,7 +171,15 @@ class _TaskListScreenState extends State<TaskListScreen>
         decoration: BoxDecoration(
           color: Theme.of(context).cardColor,
           borderRadius: BorderRadius.circular(AppSizes.radiusRound),
-          boxShadow: isDark ? null : AppDecorations.shadowSm,
+          boxShadow: isDark
+              ? null
+              : [
+                  BoxShadow(
+                    color: AppColors.primary.withValues(alpha: 0.08),
+                    blurRadius: 16,
+                    offset: const Offset(0, 6),
+                  ),
+                ],
         ),
         child: TextField(
           controller: _searchCtrl,
@@ -189,10 +198,13 @@ class _TaskListScreenState extends State<TaskListScreen>
               fontWeight: FontWeight.w400,
               color: isDark ? Colors.white38 : AppColors.textPlaceholder,
             ),
-            prefixIcon: Icon(
-              LucideIcons.search,
-              size: 19,
-              color: isDark ? Colors.white54 : AppColors.textMuted,
+            prefixIcon: const Padding(
+              padding: EdgeInsets.only(left: 6),
+              child: Icon(
+                LucideIcons.search,
+                size: 19,
+                color: AppColors.primary,
+              ),
             ),
             suffixIcon: _searchQuery.isNotEmpty
                 ? Tooltip(
@@ -206,10 +218,19 @@ class _TaskListScreenState extends State<TaskListScreen>
                       },
                       child: Padding(
                         padding: const EdgeInsets.all(AppSizes.md),
-                        child: Icon(
-                          LucideIcons.x,
-                          size: 18,
-                          color: isDark ? Colors.white54 : AppColors.textMuted,
+                        child: Container(
+                          decoration: BoxDecoration(
+                            color: isDark
+                                ? Colors.white.withValues(alpha: 0.1)
+                                : AppColors.surfaceVariant,
+                            shape: BoxShape.circle,
+                          ),
+                          padding: const EdgeInsets.all(4),
+                          child: Icon(
+                            LucideIcons.x,
+                            size: 14,
+                            color: isDark ? Colors.white70 : AppColors.textMuted,
+                          ),
                         ),
                       ),
                     ),
@@ -219,7 +240,7 @@ class _TaskListScreenState extends State<TaskListScreen>
             filled: true,
             fillColor: isDark
                 ? Colors.white.withValues(alpha: 0.06)
-                : AppColors.surfaceVariant,
+                : AppColors.surface,
             contentPadding: const EdgeInsets.symmetric(
               horizontal: AppSizes.base,
               vertical: AppSizes.base,
@@ -234,13 +255,14 @@ class _TaskListScreenState extends State<TaskListScreen>
             ),
             focusedBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(AppSizes.radiusRound),
-              borderSide: BorderSide(color: outlineColor, width: 1.5),
+              borderSide: const BorderSide(color: AppColors.primary, width: 1.5),
             ),
           ),
         ),
       ),
     );
   }
+ 
  
   Widget _availableTasksList() {
     return StreamBuilder<QuerySnapshot>(
@@ -304,7 +326,7 @@ class _TaskListScreenState extends State<TaskListScreen>
           physics: const BouncingScrollPhysics(),
           padding: EdgeInsets.fromLTRB(
             _hPad,
-            AppSizes.base,
+            AppSizes.lg,
             _hPad,
             AppSizes.xxl,
           ),
@@ -412,13 +434,11 @@ class _TaskListScreenState extends State<TaskListScreen>
           physics: const BouncingScrollPhysics(),
           padding: EdgeInsets.fromLTRB(
             _hPad,
-            AppSizes.xl,
+            AppSizes.lg,
             _hPad,
             AppSizes.xxl,
           ),
           children: [
-            _buildActiveSectionHeader(activeDocs.length),
-            const SizedBox(height: AppSizes.base),
             if (activeDocs.isEmpty)
               _buildInlineEmpty(
                 icon: LucideIcons.checkCircle2,
@@ -428,8 +448,9 @@ class _TaskListScreenState extends State<TaskListScreen>
               ...activeDocs.map((doc) {
                 final data = doc.data() as Map<String, dynamic>;
                 return Padding(
-                  padding: const EdgeInsets.only(bottom: AppSizes.md),
+                  padding: const EdgeInsets.only(bottom: AppSizes.base),
                   child: MyTaskCard(
+                    key: ValueKey(doc.id),
                     assignmentId: doc.id,
                     data: data,
                   ),
@@ -439,50 +460,6 @@ class _TaskListScreenState extends State<TaskListScreen>
           ],
         );
       },
-    );
-  }
- 
-  /// Header for the Active Tasks section.
-  Widget _buildActiveSectionHeader(int count) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    return Row(
-      children: [
-        Container(
-          width: 38,
-          height: 38,
-          decoration: BoxDecoration(
-            gradient: AppDecorations.primaryGradient,
-            borderRadius: BorderRadius.circular(AppSizes.radiusMd),
-            boxShadow: AppDecorations.primaryShadow(alpha: 0.16),
-          ),
-          child: const Icon(LucideIcons.zap, size: 18, color: Colors.white),
-        ),
-        const SizedBox(width: AppSizes.md),
-        Text(
-          'Active Tasks',
-          style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.w800,
-                letterSpacing: -0.2,
-                color: isDark ? Colors.white : AppColors.textDark,
-              ),
-        ),
-        const SizedBox(width: AppSizes.sm),
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
-          decoration: BoxDecoration(
-            color: AppColors.primary.withValues(alpha: isDark ? 0.2 : 0.12),
-            borderRadius: BorderRadius.circular(AppSizes.radiusRound),
-          ),
-          child: Text(
-            '$count',
-            style: const TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w800,
-              color: AppColors.primary,
-            ),
-          ),
-        ),
-      ],
     );
   }
  
@@ -496,26 +473,32 @@ class _TaskListScreenState extends State<TaskListScreen>
       decoration: BoxDecoration(
         color: isDark
             ? Colors.white.withValues(alpha: 0.03)
-            : AppColors.surfaceVariant.withValues(alpha: 0.5),
+            : AppColors.primary.withValues(alpha: 0.05),
         borderRadius: BorderRadius.circular(AppSizes.radiusXl),
         border: Border.all(
           color: isDark
               ? Colors.white.withValues(alpha: 0.06)
-              : AppColors.border.withValues(alpha: 0.4),
+              : AppColors.primary.withValues(alpha: 0.15),
         ),
       ),
       child: Row(
         children: [
-          Icon(icon,
-              size: 20,
-              color: isDark ? Colors.white38 : AppColors.textPlaceholder),
+          Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(
+              color: AppColors.primary.withValues(alpha: isDark ? 0.2 : 0.12),
+              shape: BoxShape.circle,
+            ),
+            child: Icon(icon, size: 20, color: AppColors.primary),
+          ),
           const SizedBox(width: AppSizes.md),
           Expanded(
             child: Text(
               message,
               style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    color: isDark ? Colors.white54 : AppColors.textMuted,
-                    fontWeight: FontWeight.w500,
+                    color: isDark ? Colors.white70 : AppColors.textBody,
+                    fontWeight: FontWeight.w600,
                   ),
             ),
           ),
@@ -542,6 +525,7 @@ class _TaskListScreenState extends State<TaskListScreen>
     bool isError = false,
   }) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final Color tone = isError ? AppColors.error : AppColors.primary;
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(AppSizes.xxxxl),
@@ -549,28 +533,23 @@ class _TaskListScreenState extends State<TaskListScreen>
           mainAxisSize: MainAxisSize.min,
           children: [
             Container(
-              width: 84,
-              height: 84,
+              width: 104,
+              height: 104,
               decoration: BoxDecoration(
-                color: isError
-                    ? AppColors.error.withValues(alpha: 0.1)
-                    : (isDark
-                        ? Colors.white.withValues(alpha: 0.05)
-                        : AppColors.surfaceVariant),
-                borderRadius: BorderRadius.circular(AppSizes.radiusXl),
-                border: Border.all(
-                  color: isError
-                      ? AppColors.error.withValues(alpha: 0.2)
-                      : (isDark
-                          ? Colors.white.withValues(alpha: 0.08)
-                          : AppColors.border.withValues(alpha: 0.6)),
+                color: tone.withValues(alpha: isDark ? 0.10 : 0.07),
+                shape: BoxShape.circle,
+              ),
+              child: Center(
+                child: Container(
+                  width: 76,
+                  height: 76,
+                  decoration: BoxDecoration(
+                    color: tone.withValues(alpha: isDark ? 0.18 : 0.13),
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(icon, size: 34, color: tone),
                 ),
               ),
-              child: Icon(icon,
-                  size: 34,
-                  color: isError
-                      ? AppColors.error
-                      : (isDark ? Colors.white38 : AppColors.textPlaceholder)),
             ),
             const SizedBox(height: AppSizes.xl),
             Text(
@@ -854,7 +833,106 @@ class _AvailableTaskCardState extends State<_AvailableTaskCard> {
       if (mounted) setState(() => _isAccepting = false);
     }
   }
- 
+
+  /// Short date for the compact footer (the full date stays in the tooltip).
+  String _shortDate(dynamic value) {
+    final date = value is Timestamp ? value.toDate().toLocal()
+        : value is DateTime ? value.toLocal() : null;
+    return date == null
+        ? 'Not recorded'
+        : DateFormat('dd MMM, h:mm a').format(date);
+  }
+
+  /// One cell of the stats strip: big value + small caption.
+  Widget _statCell({
+    required String value,
+    required String label,
+    required Color valueColor,
+    required bool isDark,
+  }) {
+    return Expanded(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            value,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 15,
+              fontWeight: FontWeight.w800,
+              letterSpacing: -0.2,
+              color: valueColor,
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            label.toUpperCase(),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 9.5,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 0.8,
+              color: isDark ? Colors.white38 : AppColors.textPlaceholder,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _statDivider(bool isDark) => Container(
+        width: 1,
+        height: 26,
+        color: isDark
+            ? Colors.white.withValues(alpha: 0.10)
+            : AppColors.border.withValues(alpha: 0.9),
+      );
+
+  /// Tiny "icon  Label  value" line used in the footer.
+  Widget _dateLine({
+    required IconData icon,
+    required String label,
+    required dynamic value,
+    required bool isDark,
+  }) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon,
+            size: 12,
+            color: isDark ? Colors.white38 : AppColors.textPlaceholder),
+        const SizedBox(width: 5),
+        Flexible(
+          child: Text.rich(
+            TextSpan(
+              children: [
+                TextSpan(
+                  text: '$label  ',
+                  style: TextStyle(
+                    fontWeight: FontWeight.w600,
+                    color: isDark ? Colors.white38 : AppColors.textPlaceholder,
+                  ),
+                ),
+                TextSpan(
+                  text: _shortDate(value),
+                  style: TextStyle(
+                    fontWeight: FontWeight.w700,
+                    color: isDark ? Colors.white70 : AppColors.textBody,
+                  ),
+                ),
+              ],
+            ),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 11.5, height: 1.2),
+          ),
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
@@ -868,9 +946,12 @@ class _AvailableTaskCardState extends State<_AvailableTaskCard> {
     final slots = totalSlots > accepted ? totalSlots - accepted : 1;
     final myQuota = ((totalLeads + slots - 1) ~/ slots).clamp(0, totalLeads);
     final hasTaskCode = (widget.data['taskCode'] ?? '').toString().isNotEmpty;
- 
+    final hasClient = widget.data['clientName'] != null;
+    final hasPublished = widget.data['publishedAt'] != null;
+    final valueColor = isDark ? Colors.white : AppColors.textDark;
+
     return Container(
-      padding: const EdgeInsets.all(AppSizes.lg),
+      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: Theme.of(context).cardColor,
         borderRadius: BorderRadius.circular(AppSizes.radiusXl),
@@ -884,19 +965,20 @@ class _AvailableTaskCardState extends State<_AvailableTaskCard> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          // ── Header: icon · title + client · payout ──
           Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               Container(
-                width: 48,
-                height: 48,
+                width: 44,
+                height: 44,
                 decoration: BoxDecoration(
                   gradient: AppDecorations.primaryGradient,
-                  borderRadius: BorderRadius.circular(AppSizes.radiusLg),
-                  boxShadow: AppDecorations.primaryShadow(alpha: 0.18),
+                  borderRadius: BorderRadius.circular(AppSizes.radiusMd),
+                  boxShadow: AppDecorations.primaryShadow(alpha: 0.16),
                 ),
                 child: const Icon(LucideIcons.phoneCall,
-                    size: 21, color: Colors.white),
+                    size: 20, color: Colors.white),
               ),
               const SizedBox(width: AppSizes.md),
               Expanded(
@@ -905,52 +987,44 @@ class _AvailableTaskCardState extends State<_AvailableTaskCard> {
                   children: [
                     Text(
                       title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: Theme.of(context).textTheme.titleMedium?.copyWith(
                             fontWeight: FontWeight.w800,
                             letterSpacing: -0.2,
-                            color: isDark ? Colors.white : AppColors.textDark,
+                            color: valueColor,
                           ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
                     ),
-                    if (widget.data['clientName'] != null)
+                    if (hasClient)
                       Padding(
-                        padding: const EdgeInsets.only(top: 2),
-                        child: Text(
-                          widget.data['clientName'],
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                                color: isDark
-                                    ? Colors.white54
-                                    : AppColors.textMuted,
-                                fontWeight: FontWeight.w500,
+                        padding: const EdgeInsets.only(top: 3),
+                        child: Row(
+                          children: [
+                            Icon(
+                              LucideIcons.building2,
+                              size: 12,
+                              color: isDark
+                                  ? Colors.white38
+                                  : AppColors.textPlaceholder,
+                            ),
+                            const SizedBox(width: 5),
+                            Expanded(
+                              child: Text(
+                                widget.data['clientName'],
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .bodySmall
+                                    ?.copyWith(
+                                      color: isDark
+                                          ? Colors.white54
+                                          : AppColors.textMuted,
+                                      fontWeight: FontWeight.w500,
+                                    ),
                               ),
-                        ),
-                      ),
-                    if (hasTaskCode)
-                      Padding(
-                        padding: const EdgeInsets.only(top: AppSizes.sm),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 8, vertical: 3),
-                          decoration: BoxDecoration(
-                            color: AppColors.primary
-                                .withValues(alpha: isDark ? 0.18 : 0.10),
-                            borderRadius:
-                                BorderRadius.circular(AppSizes.radiusRound),
-                          ),
-                          child: Text(
-                            widget.data['taskCode'].toString(),
-                            style: Theme.of(context)
-                                .textTheme
-                                .labelSmall
-                                ?.copyWith(
-                                  color: AppColors.primary,
-                                  fontWeight: FontWeight.w800,
-                                  letterSpacing: 0.3,
-                                ),
-                          ),
+                            ),
+                          ],
                         ),
                       ),
                   ],
@@ -960,8 +1034,8 @@ class _AvailableTaskCardState extends State<_AvailableTaskCard> {
                 const SizedBox(width: AppSizes.sm),
                 Container(
                   padding: const EdgeInsets.symmetric(
-                    horizontal: AppSizes.md,
-                    vertical: AppSizes.sm,
+                    horizontal: 12,
+                    vertical: 7,
                   ),
                   decoration: BoxDecoration(
                     color: isDark
@@ -976,127 +1050,104 @@ class _AvailableTaskCardState extends State<_AvailableTaskCard> {
                           ? AppColors.successLight
                           : AppColors.successDark,
                       fontWeight: FontWeight.w800,
-                      fontSize: 15,
+                      fontSize: 14.5,
                     ),
                   ),
                 ),
               ],
             ],
           ),
-          const SizedBox(height: AppSizes.base),
+          const SizedBox(height: 12),
+
+          // ── Description ──
+          Text(
+            widget.data['description'] ?? 'No description',
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: isDark ? Colors.white70 : AppColors.textBody,
+                  height: 1.45,
+                ),
+          ),
+          const SizedBox(height: 12),
+
+          // ── Stats strip: Task ID · Your leads · Slots left ──
           Container(
             width: double.infinity,
-            padding: const EdgeInsets.all(AppSizes.md),
+            padding: const EdgeInsets.symmetric(vertical: 11),
             decoration: BoxDecoration(
               color: isDark
                   ? Colors.white.withValues(alpha: 0.04)
-                  : AppColors.surfaceVariant.withValues(alpha: 0.65),
+                  : AppColors.primary.withValues(alpha: 0.05),
               borderRadius: BorderRadius.circular(AppSizes.radiusLg),
+              border: Border.all(
+                color: isDark
+                    ? Colors.white.withValues(alpha: 0.06)
+                    : AppColors.primary.withValues(alpha: 0.10),
+              ),
             ),
-            child: Text(
-              widget.data['description'] ?? 'No description',
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: isDark ? Colors.white70 : AppColors.textBody,
-                    height: 1.5,
+            child: Row(
+              children: [
+                if (hasTaskCode) ...[
+                  _statCell(
+                    value: widget.data['taskCode'].toString(),
+                    label: 'Task ID',
+                    valueColor: AppColors.primary,
+                    isDark: isDark,
                   ),
-              maxLines: 3,
-              overflow: TextOverflow.ellipsis,
+                  _statDivider(isDark),
+                ],
+                _statCell(
+                  value: '$myQuota',
+                  label: myQuota == 1 ? 'Your lead' : 'Your leads',
+                  valueColor: valueColor,
+                  isDark: isDark,
+                ),
+                _statDivider(isDark),
+                _statCell(
+                  value: '$slots',
+                  label: slots == 1 ? 'Slot left' : 'Slots left',
+                  valueColor: valueColor,
+                  isDark: isDark,
+                ),
+              ],
             ),
           ),
-          const SizedBox(height: AppSizes.md),
+          const SizedBox(height: 12),
+
+          // ── Footer: dates (left) · Accept (right) ──
           Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              Padding(
-                padding: const EdgeInsets.only(top: 1),
-                child: Icon(
-                  LucideIcons.calendarClock,
-                  size: 15,
-                  color: isDark ? Colors.white38 : AppColors.textPlaceholder,
-                ),
-              ),
-              const SizedBox(width: AppSizes.sm),
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Created: ${_formatDate(widget.data['createdAt'])}',
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                            color: isDark
-                                ? Colors.white54
-                                : AppColors.textMuted,
-                          ),
-                    ),
-                    if (widget.data['publishedAt'] != null) ...[
-                      const SizedBox(height: AppSizes.xs),
-                      Text(
-                        'Published: ${_formatDate(widget.data['publishedAt'])}',
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                              color: isDark
-                                  ? Colors.white54
-                                  : AppColors.textMuted,
-                            ),
+                child: Tooltip(
+                  message:
+                      'Created: ${_formatDate(widget.data['createdAt'])}'
+                      '${hasPublished ? '\nPublished: ${_formatDate(widget.data['publishedAt'])}' : ''}',
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      _dateLine(
+                        icon: LucideIcons.calendarPlus,
+                        label: 'Created',
+                        value: widget.data['createdAt'],
+                        isDark: isDark,
                       ),
-                    ],
-                  ],
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: AppSizes.base),
-          Divider(
-              height: 1,
-              color: isDark
-                  ? Colors.white.withValues(alpha: 0.06)
-                  : AppColors.border.withValues(alpha: 0.5)),
-          const SizedBox(height: AppSizes.base),
-          Row(
-            children: [
-              Expanded(
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: AppSizes.md,
-                      vertical: AppSizes.sm,
-                    ),
-                    decoration: BoxDecoration(
-                      color: isDark
-                          ? AppColors.warning.withValues(alpha: 0.15)
-                          : AppColors.warningBg,
-                      borderRadius:
-                          BorderRadius.circular(AppSizes.radiusRound),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(LucideIcons.list,
-                            size: 14,
-                            color: isDark
-                                ? AppColors.warningLight
-                                : AppColors.warningDark),
-                        const SizedBox(width: AppSizes.xs),
-                        Flexible(
-                          child: Text(
-                            '$myQuota ${myQuota == 1 ? 'lead' : 'leads'} for you',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: isDark
-                                  ? AppColors.warningLight
-                                  : AppColors.warningDark,
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
+                      if (hasPublished) ...[
+                        const SizedBox(height: 5),
+                        _dateLine(
+                          icon: LucideIcons.send,
+                          label: 'Published',
+                          value: widget.data['publishedAt'],
+                          isDark: isDark,
                         ),
                       ],
-                    ),
+                    ],
                   ),
                 ),
               ),
-              const SizedBox(width: AppSizes.sm),
+              const SizedBox(width: AppSizes.md),
               Container(
                 decoration: BoxDecoration(
                   gradient:
@@ -1117,8 +1168,8 @@ class _AvailableTaskCardState extends State<_AvailableTaskCard> {
                     borderRadius: BorderRadius.circular(AppSizes.radiusRound),
                     child: Padding(
                       padding: const EdgeInsets.symmetric(
-                        horizontal: AppSizes.xl,
-                        vertical: AppSizes.md,
+                        horizontal: 22,
+                        vertical: 12,
                       ),
                       child: _isAccepting
                           ? const SizedBox(
@@ -1132,11 +1183,11 @@ class _AvailableTaskCardState extends State<_AvailableTaskCard> {
                                 Text('Accept',
                                     style: TextStyle(
                                         color: Colors.white,
-                                        fontSize: 13.5,
+                                        fontSize: 14,
                                         fontWeight: FontWeight.w700)),
                                 SizedBox(width: 6),
                                 Icon(LucideIcons.arrowRight,
-                                    size: 15, color: Colors.white),
+                                    size: 16, color: Colors.white),
                               ],
                             ),
                     ),
@@ -1150,4 +1201,3 @@ class _AvailableTaskCardState extends State<_AvailableTaskCard> {
     );
   }
 }
- 

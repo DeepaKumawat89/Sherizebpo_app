@@ -130,6 +130,31 @@ class _BankDetailsScreenState extends State<BankDetailsScreen> {
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: AppBar(
         title: const Text('Payment Details'),
+        toolbarHeight: 76,
+        centerTitle: false,
+        backgroundColor: isDark ? AppColors.secondary : AppColors.primaryDark,
+        foregroundColor: Colors.white,
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        flexibleSpace: DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: isDark
+                ? AppDecorations.darkGradient
+                : AppDecorations.primaryGradient,
+          ),
+        ),
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(
+            bottom: Radius.circular(AppSizes.radiusXxl),
+          ),
+        ),
+        clipBehavior: Clip.antiAlias,
+        titleTextStyle: textTheme.titleLarge?.copyWith(
+          color: Colors.white,
+          fontSize: 23,
+          fontWeight: FontWeight.w800,
+          letterSpacing: -0.5,
+        ),
       ),
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
@@ -146,51 +171,68 @@ class _BankDetailsScreenState extends State<BankDetailsScreen> {
                       children: [
                         // Info banner
                         Container(
-                          padding: const EdgeInsets.all(AppSizes.base),
+                          padding: const EdgeInsets.all(AppSizes.lg),
                           decoration: BoxDecoration(
                             gradient: LinearGradient(
                               begin: Alignment.topLeft,
                               end: Alignment.bottomRight,
                               colors: [
-                                AppColors.info
+                                AppColors.primary
                                     .withValues(alpha: isDark ? 0.20 : 0.12),
-                                AppColors.info
+                                AppColors.primary
                                     .withValues(alpha: isDark ? 0.06 : 0.03),
                               ],
                             ),
                             borderRadius:
-                                BorderRadius.circular(AppSizes.radiusLg),
+                                BorderRadius.circular(AppSizes.radiusXl),
                             border: Border.all(
-                              color: AppColors.info.withValues(alpha: 0.25),
+                              color: AppColors.primary.withValues(alpha: 0.22),
                             ),
+                            boxShadow: isDark ? null : AppDecorations.shadowSm,
                           ),
                           child: Row(
                             crossAxisAlignment: CrossAxisAlignment.center,
                             children: [
                               Container(
-                                width: 40,
-                                height: 40,
-                                decoration: const BoxDecoration(
-                                  color: AppColors.info,
-                                  shape: BoxShape.circle,
+                                width: 48,
+                                height: 48,
+                                decoration: BoxDecoration(
+                                  color: AppColors.primary,
+                                  borderRadius: BorderRadius.circular(
+                                    AppSizes.radiusLg,
+                                  ),
                                 ),
                                 child: const Icon(
                                   LucideIcons.wallet,
-                                  size: 19,
+                                  size: 21,
                                   color: Colors.white,
                                 ),
                               ),
                               const SizedBox(width: AppSizes.md),
                               Expanded(
-                                child: Text(
-                                  'Add your payment details to receive withdrawals. '
-                                  'You can use UPI (fastest) or a bank account.',
-                                  style: textTheme.bodyMedium?.copyWith(
-                                    color: isDark
-                                        ? Colors.white70
-                                        : AppColors.textBody,
-                                    height: 1.45,
-                                  ),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      'Receive your earnings securely',
+                                      style: textTheme.titleSmall?.copyWith(
+                                        color: isDark
+                                            ? Colors.white
+                                            : AppColors.textDark,
+                                        fontWeight: FontWeight.w800,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      'Add UPI for faster payouts or use your bank account.',
+                                      style: textTheme.bodySmall?.copyWith(
+                                        color: isDark
+                                            ? Colors.white60
+                                            : AppColors.textMuted,
+                                        height: 1.4,
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ),
                             ],

@@ -10,7 +10,7 @@ class ContactUsScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return const StandaloneSupportScreen(
-      title: 'Contact Us',
+      title: 'Help & Support',
       child: ContactSection(),
     );
   }

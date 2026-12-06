@@ -2,6 +2,18 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cloud_functions/cloud_functions.dart';
 import '../core/utils/string_utils.dart';
 
+class TaskExecutionPreparation {
+  const TaskExecutionPreparation({
+    required this.guidance,
+    required this.guidanceLoadFailed,
+    required this.progress,
+  });
+
+  final Map<String, String> guidance;
+  final bool guidanceLoadFailed;
+  final Map<String, dynamic> progress;
+}
+
 /// Service handling background fetch and commits connecting to Cloud Firestore
 /// specific to Task retrieval, creation, and execution state.
 class TaskService {
@@ -29,6 +41,51 @@ class TaskService {
       if (text.isNotEmpty && seen.add(text)) guidance[entry.key] = text;
     }
     return guidance;
+  }
+
+  Future<TaskExecutionPreparation> prepareTaskExecution({
+    required String taskId,
+    required String assignmentId,
+    String? fallbackScript,
+  }) async {
+    final guidance = <String, String>{};
+    var guidanceLoadFailed = false;
+
+    try {
+      guidance.addAll(await getTaskGuidance(
+        taskId,
+        fallbackScript: fallbackScript,
+      ));
+    } catch (_) {
+      guidanceLoadFailed = true;
+      if (fallbackScript?.trim().isNotEmpty == true) {
+        guidance['CALL SCRIPT'] = fallbackScript!.trim();
+      }
+    }
+
+    final progress = await claimTaskAssignmentLead(
+      taskId: taskId,
+      assignmentId: assignmentId,
+    );
+    return TaskExecutionPreparation(
+      guidance: guidance,
+      guidanceLoadFailed: guidanceLoadFailed,
+      progress: progress,
+    );
+  }
+
+  Future<Map<String, dynamic>> claimTaskAssignmentLead({
+    required String taskId,
+    required String assignmentId,
+  }) async {
+    final response = await (_functions ?? FirebaseFunctions.instance)
+        .httpsCallable('getTaskAssignmentProgress')
+        .call({'assignmentId': assignmentId, 'claimLead': true});
+    final progress = Map<String, dynamic>.from(response.data as Map);
+    if (progress['taskId'] != taskId) {
+      throw StateError('This assignment belongs to a different task.');
+    }
+    return progress;
   }
 
   Future<int> acceptMarketplaceTask({

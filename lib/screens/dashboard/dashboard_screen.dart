@@ -421,9 +421,6 @@ class _DashboardAppBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isOnline = context.select<NetworkConnectivityService, bool>(
-      (network) => network.isOnline,
-    );
     final hPad = _horizontalPadding(context);
     final now = DateTime.now();
     final currentDate =
@@ -483,7 +480,23 @@ class _DashboardAppBar extends StatelessWidget {
             ),
           ),
           const SizedBox(width: AppSizes.sm),
-          _NetworkStatusPill(isOnline: isOnline),
+          _DashboardHeaderAction(
+            icon: LucideIcons.bell,
+            tooltip: 'Notifications',
+            onTap: () => Navigator.pushNamed(
+              context,
+              AppRoutes.notifications,
+            ),
+          ),
+          const SizedBox(width: AppSizes.sm),
+          _DashboardHeaderAction(
+            icon: LucideIcons.settings,
+            tooltip: 'Settings',
+            onTap: () => Navigator.pushNamed(
+              context,
+              AppRoutes.settings,
+            ),
+          ),
         ],
       ),
       bottom: PreferredSize(
@@ -494,50 +507,41 @@ class _DashboardAppBar extends StatelessWidget {
   }
 }
 
-class _NetworkStatusPill extends StatelessWidget {
-  const _NetworkStatusPill({required this.isOnline});
+class _DashboardHeaderAction extends StatelessWidget {
+  const _DashboardHeaderAction({
+    required this.icon,
+    required this.tooltip,
+    required this.onTap,
+  });
 
-  final bool isOnline;
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final color = isOnline ? AppColors.success : AppColors.error;
-
-    return ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 128),
-      child: FittedBox(
-        fit: BoxFit.scaleDown,
-        alignment: Alignment.centerRight,
-        child: Semantics(
-          label: 'Network status: ${isOnline ? 'Active' : 'Disconnected'}',
-          child: Container(
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppSizes.md,
-              vertical: AppSizes.sm,
+    return Semantics(
+      button: true,
+      label: tooltip,
+      child: Tooltip(
+        message: tooltip,
+        child: Material(
+          color: Colors.white.withValues(alpha: 0.12),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppSizes.radiusMd),
+            side: BorderSide(
+              color: Colors.white.withValues(alpha: 0.2),
             ),
-            decoration: BoxDecoration(
-              color: color.withValues(alpha: 0.16),
-              borderRadius: BorderRadius.circular(AppSizes.radiusRound),
-              border: Border.all(color: color.withValues(alpha: 0.34)),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                  width: 7,
-                  height: 7,
-                  decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-                ),
-                const SizedBox(width: AppSizes.xs),
-                Text(
-                  isOnline ? 'Active' : 'Disconnected',
-                  maxLines: 1,
-                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                        color: Colors.white,
-                        fontWeight: FontWeight.w700,
-                      ),
-                ),
-              ],
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onTap,
+            splashColor: Colors.white.withValues(alpha: 0.16),
+            highlightColor: Colors.white.withValues(alpha: 0.08),
+            child: SizedBox(
+              width: 40,
+              height: 40,
+              child: Icon(icon, size: 19, color: Colors.white),
             ),
           ),
         ),
@@ -769,7 +773,7 @@ class _QuickActions extends StatelessWidget {
         label: 'Help',
         subtitle: 'Get support',
         gradient: AppDecorations.violetGradient,
-        onTap: () => Navigator.pushNamed(context, AppRoutes.help),
+        onTap: () => Navigator.pushNamed(context, AppRoutes.contactUs),
       ),
     ];
 

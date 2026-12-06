@@ -506,19 +506,32 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: AppBar(
         title: const Text('Edit Profile'),
-        backgroundColor: Colors.white,
-        foregroundColor: AppColors.textDark,
-        toolbarHeight: 72,
+        backgroundColor: isDark ? AppColors.secondary : AppColors.primaryDark,
+        foregroundColor: Colors.white,
+        toolbarHeight: 76,
         elevation: 0,
         scrolledUnderElevation: 0,
         centerTitle: false,
-        titleTextStyle: Theme.of(context).textTheme.titleLarge?.copyWith(
-          color: AppColors.textDark,
-          fontSize: 20,
-          fontWeight: FontWeight.w800,
-          letterSpacing: -0.2,
+        flexibleSpace: DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: isDark
+                ? AppDecorations.darkGradient
+                : AppDecorations.primaryGradient,
+          ),
         ),
-        iconTheme: const IconThemeData(color: AppColors.textDark),
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(
+            bottom: Radius.circular(AppSizes.radiusXxl),
+          ),
+        ),
+        clipBehavior: Clip.antiAlias,
+        titleTextStyle: Theme.of(context).textTheme.titleLarge?.copyWith(
+          color: Colors.white,
+          fontSize: 23,
+          fontWeight: FontWeight.w800,
+          letterSpacing: -0.5,
+        ),
+        iconTheme: const IconThemeData(color: Colors.white),
       ),
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())

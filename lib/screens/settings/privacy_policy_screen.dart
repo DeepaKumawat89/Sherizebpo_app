@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../core/constants/constants.dart';
+import '../../core/theme/app_decorations.dart';
  
 class PrivacyPolicyScreen extends StatelessWidget {
   const PrivacyPolicyScreen({super.key});
@@ -13,16 +14,33 @@ class PrivacyPolicyScreen extends StatelessWidget {
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: AppBar(
-        title: const Text(
-          'Privacy Policy',
-          style: TextStyle(fontWeight: FontWeight.w700),
-        ),
-        centerTitle: true,
-        backgroundColor: Theme.of(context).cardColor,
+        title: const Text('Privacy Policy'),
+        toolbarHeight: 76,
+        centerTitle: false,
+        backgroundColor: isDark ? AppColors.secondary : AppColors.primaryDark,
         elevation: 0,
+        scrolledUnderElevation: 0,
+        flexibleSpace: DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: isDark
+                ? AppDecorations.darkGradient
+                : AppDecorations.primaryGradient,
+          ),
+        ),
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(
+            bottom: Radius.circular(AppSizes.radiusXxl),
+          ),
+        ),
+        clipBehavior: Clip.antiAlias,
+        titleTextStyle: Theme.of(context).textTheme.titleLarge?.copyWith(
+              color: Colors.white,
+              fontSize: 23,
+              fontWeight: FontWeight.w800,
+              letterSpacing: -0.5,
+            ),
         leading: IconButton(
-          icon: Icon(LucideIcons.arrowLeft,
-              color: isDark ? Colors.white : AppColors.textDark),
+          icon: const Icon(LucideIcons.arrowLeft, color: Colors.white),
           onPressed: () => Navigator.pop(context),
         ),
       ),
@@ -261,12 +279,54 @@ class PrivacyPolicyScreen extends StatelessWidget {
   }
  
   Widget _buildIntro(bool isDark) {
-    return Text(
-      'At Sherize, we are committed to protecting your privacy. This Policy explains what information we collect, how we use it, and your rights with respect to it. By using our app, you agree to the practices described in this document.',
-      style: TextStyle(
-        color: isDark ? Colors.white70 : AppColors.textBody,
-        height: 1.65,
-        fontSize: 14,
+    return Container(
+      padding: const EdgeInsets.all(AppSizes.lg),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          colors: isDark
+              ? [
+                  AppColors.primary.withValues(alpha: 0.22),
+                  AppColors.primaryDark.withValues(alpha: 0.08),
+                ]
+              : [
+                  AppColors.primary.withValues(alpha: 0.12),
+                  AppColors.infoBg,
+                ],
+        ),
+        borderRadius: BorderRadius.circular(AppSizes.radiusXl),
+        border: Border.all(
+          color: AppColors.primary.withValues(alpha: isDark ? 0.28 : 0.16),
+        ),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: 48,
+            height: 48,
+            decoration: BoxDecoration(
+              color: AppColors.primary,
+              borderRadius: BorderRadius.circular(AppSizes.radiusLg),
+              boxShadow: AppDecorations.primaryShadow(alpha: 0.2),
+            ),
+            child: const Icon(
+              LucideIcons.shield,
+              color: Colors.white,
+              size: 22,
+            ),
+          ),
+          const SizedBox(width: AppSizes.md),
+          Expanded(
+            child: Text(
+              'At Sherize, we are committed to protecting your privacy. This Policy explains what information we collect, how we use it, and your rights with respect to it. By using our app, you agree to the practices described in this document.',
+              style: TextStyle(
+                color: isDark ? Colors.white70 : AppColors.textBody,
+                height: 1.55,
+                fontSize: 14,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -279,9 +339,23 @@ class PrivacyPolicyScreen extends StatelessWidget {
     final textColor = isDark ? Colors.white70 : AppColors.textBody;
     final headingColor = isDark ? Colors.white : AppColors.textDark;
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
+    return Container(
+      padding: const EdgeInsets.all(AppSizes.lg),
+      decoration: BoxDecoration(
+        color: isDark
+            ? Colors.white.withValues(alpha: 0.035)
+            : Colors.white,
+        borderRadius: BorderRadius.circular(AppSizes.radiusXl),
+        border: Border.all(
+          color: isDark
+              ? Colors.white.withValues(alpha: 0.08)
+              : AppColors.border.withValues(alpha: 0.65),
+        ),
+        boxShadow: isDark ? null : AppDecorations.shadowSm,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
         Text(
           title,
           style: TextStyle(
@@ -327,16 +401,27 @@ class PrivacyPolicyScreen extends StatelessWidget {
               ],
             ),
           ),
-      ],
+        ],
+      ),
     );
   }
 
   Widget _buildContactSection(BuildContext context, bool isDark) {
     final linkColor = isDark ? AppColors.infoLight : AppColors.info;
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(AppSizes.lg),
+      decoration: BoxDecoration(
+        color: AppColors.primary.withValues(alpha: isDark ? 0.1 : 0.05),
+        borderRadius: BorderRadius.circular(AppSizes.radiusXl),
+        border: Border.all(
+          color: AppColors.primary.withValues(alpha: isDark ? 0.24 : 0.14),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
         Text(
           'Privacy Concerns?',
           style: TextStyle(
@@ -380,7 +465,8 @@ class PrivacyPolicyScreen extends StatelessWidget {
             fontSize: 13,
           ),
         ),
-      ],
+        ],
+      ),
     );
   }
 

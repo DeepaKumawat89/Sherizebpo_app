@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 
 import '../../../core/constants/constants.dart';
+import '../../../core/theme/app_decorations.dart';
 
 /// Shared themed shell for support content that has its own named route.
 class StandaloneSupportScreen extends StatelessWidget {
@@ -23,17 +24,36 @@ class StandaloneSupportScreen extends StatelessWidget {
       appBar: AppBar(
         title: Text(
           title,
-          style: const TextStyle(fontWeight: FontWeight.w700),
+          style: const TextStyle(
+            color: Colors.white,
+            fontSize: 23,
+            fontWeight: FontWeight.w800,
+            letterSpacing: -0.5,
+          ),
         ),
-        centerTitle: true,
-        backgroundColor: Theme.of(context).cardColor,
+        toolbarHeight: 76,
+        centerTitle: false,
+        backgroundColor: isDark ? AppColors.secondary : AppColors.primaryDark,
         surfaceTintColor: Colors.transparent,
         scrolledUnderElevation: 0,
         elevation: 0,
+        flexibleSpace: DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: isDark
+                ? AppDecorations.darkGradient
+                : AppDecorations.primaryGradient,
+          ),
+        ),
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(
+            bottom: Radius.circular(AppSizes.radiusXxl),
+          ),
+        ),
+        clipBehavior: Clip.antiAlias,
         leading: IconButton(
-          icon: Icon(
+          icon: const Icon(
             LucideIcons.arrowLeft,
-            color: isDark ? Colors.white : AppColors.textDark,
+            color: Colors.white,
           ),
           onPressed: () => Navigator.pop(context),
         ),

@@ -40,10 +40,10 @@ import 'screens/settings/help_screen.dart';
 import 'screens/settings/privacy_policy_screen.dart';
 import 'screens/settings/settings_screen.dart';
 import 'screens/settings/terms_of_service_screen.dart';
-import 'screens/tasks/call_screen.dart';
 import 'screens/tasks/task_execution_screen.dart';
 import 'screens/tasks/task_history_screen.dart';
 import 'services/auth_service.dart';
+import 'services/task_service.dart';
 
 /// Centralised named-route definitions.
 class AppRoutes {
@@ -67,7 +67,6 @@ class AppRoutes {
   static const String taskList = '/tasks';
   static const String taskHistory = '/tasks/history';
   static const String taskExecution = '/tasks/execute';
-  static const String call = '/tasks/call';
   static const String earnings = '/earnings';
   static const String earningsHistory = '/earnings/history';
   static const String profile = '/profile';
@@ -124,7 +123,6 @@ class AppRoutes {
     dashboard: (_) => const DashboardScreen(),
     taskList: (_) => const DashboardScreen(initialTab: 1),
     taskHistory: (_) => const TaskHistoryScreen(),
-    call: (_) => const CallScreen(),
     earnings: (_) => const EarningsScreen(),
     earningsHistory: (_) => const EarningsHistoryScreen(),
     profile: (_) => const DashboardScreen(initialTab: 2),
@@ -175,21 +173,13 @@ class AppRoutes {
               clientName: args['clientName'],
               tatDeadline: args['tatDeadline'],
               totalLeads: (args['totalLeads'] as int?) ?? 0,
+              preparedExecution:
+                  args['preparedExecution'] as TaskExecutionPreparation?,
             );
       case submissionDetail:
         final args = _mapArgs(settings);
         builder = (_) => SubmissionDetailScreen(
               submissionId: args['submissionId'] ?? '',
-            );
-      case call:
-        final args = _mapArgs(settings);
-        builder = (_) => CallScreen(
-              taskId: args['taskId'],
-              assignmentId: args['assignmentId'],
-              leadId: args['leadId'],
-              leadName: args['leadName'],
-              customerPhone: args['customerPhone'],
-              clientName: args['clientName'],
             );
       default:
         final named = routes[settings.name];

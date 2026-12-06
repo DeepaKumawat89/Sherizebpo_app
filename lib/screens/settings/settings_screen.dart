@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
  
 import '../../core/constants/constants.dart';
+import '../../core/theme/app_decorations.dart';
 import '../../core/utils/snackbar_utils.dart';
 import '../../services/security_service.dart';
 import 'passcode_screen.dart';
@@ -51,17 +52,31 @@ class _SettingsScreenState extends State<SettingsScreen> {
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: AppBar(
         title: const Text('Settings'),
-        backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+        toolbarHeight: 76,
+        backgroundColor: isDark ? AppColors.secondary : AppColors.primaryDark,
         elevation: 0,
         scrolledUnderElevation: 0,
         centerTitle: false,
+        flexibleSpace: DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: isDark
+                ? AppDecorations.darkGradient
+                : AppDecorations.primaryGradient,
+          ),
+        ),
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(
+            bottom: Radius.circular(AppSizes.radiusXxl),
+          ),
+        ),
+        clipBehavior: Clip.antiAlias,
         titleTextStyle: Theme.of(context).textTheme.titleLarge?.copyWith(
-          color: isDark ? Colors.white : AppColors.textDark,
-          fontSize: 22,
+          color: Colors.white,
+          fontSize: 23,
           fontWeight: FontWeight.w800,
           letterSpacing: -0.5,
         ),
-        iconTheme: IconThemeData(color: isDark ? Colors.white : AppColors.textDark),
+        iconTheme: const IconThemeData(color: Colors.white),
       ),
       body: SingleChildScrollView(
         physics: const BouncingScrollPhysics(),
@@ -75,21 +90,32 @@ class _SettingsScreenState extends State<SettingsScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                _sectionLabel(context, 'Security'),
-                const SizedBox(height: AppSizes.sm),
+                _buildSettingsIntro(context),
+                const SizedBox(height: AppSizes.xxl),
+                _sectionLabel(
+                  context,
+                  'Security',
+                  LucideIcons.shieldCheck,
+                ),
+                const SizedBox(height: AppSizes.md),
                 Consumer<SecurityService>(
                   builder: (context, security, _) {
                     return _card(context, [
                       SwitchListTile(
                         activeThumbColor: AppColors.primary,
+                        activeTrackColor:
+                            AppColors.primary.withValues(alpha: 0.38),
                         contentPadding: const EdgeInsets.symmetric(
                             horizontal: AppSizes.lg, vertical: AppSizes.xs),
                         secondary: _iconTile(
                           isDark: isDark,
+                          background: AppColors.primary.withValues(
+                            alpha: isDark ? 0.22 : 0.1,
+                          ),
                           child: Icon(LucideIcons.lock,
                               color: isDark
-                                  ? Colors.white70
-                                  : AppColors.textDark,
+                                  ? AppColors.primaryLight
+                                  : AppColors.primary,
                               size: 20),
                         ),
                         title: Text('App Lock',
@@ -129,6 +155,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           context: context,
                           icon: LucideIcons.key,
                           title: 'Change Passcode',
+                          subtitle: 'Create a new secure app passcode',
                           onTap: () {
                             Navigator.push(
                               context,
@@ -141,14 +168,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         _divider(isDark),
                         SwitchListTile(
                           activeThumbColor: AppColors.primary,
+                          activeTrackColor:
+                              AppColors.primary.withValues(alpha: 0.38),
                           contentPadding: const EdgeInsets.symmetric(
                               horizontal: AppSizes.lg, vertical: AppSizes.xs),
                           secondary: _iconTile(
                             isDark: isDark,
+                            background: AppColors.info.withValues(
+                              alpha: isDark ? 0.2 : 0.1,
+                            ),
                             child: Icon(Icons.fingerprint,
                                 color: isDark
-                                    ? Colors.white70
-                                    : AppColors.textDark,
+                                    ? AppColors.infoLight
+                                    : AppColors.info,
                                 size: 20),
                           ),
                           title: Text('Unlock with Biometrics',
@@ -178,13 +210,21 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
                 const SizedBox(height: AppSizes.xxl),
  
-                _sectionLabel(context, 'Support & About'),
-                const SizedBox(height: AppSizes.sm),
+                _sectionLabel(
+                  context,
+                  'Support & About',
+                  LucideIcons.helpCircle,
+                ),
+                const SizedBox(height: AppSizes.md),
                 _card(context, [
                   _buildListTile(
                     context: context,
                     icon: LucideIcons.star,
                     title: 'Rate the App',
+                    subtitle: 'Share your experience on the Play Store',
+                    iconColor: AppColors.warning,
+                    iconBackgroundColor:
+                        AppColors.warning.withValues(alpha: 0.12),
                     onTap: _openPlayStore,
                   ),
                   _divider(isDark),
@@ -199,29 +239,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ),
                 ]),
                 const SizedBox(height: AppSizes.xl),
-                Center(
-                  child: Column(
-                    children: [
-                      Text(
-                        AppConstants.appName,
-                        style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w700,
-                          color: isDark ? Colors.white38 : AppColors.textMuted,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        'Version ${AppConstants.appVersion}',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w500,
-                          color: isDark ? Colors.white24 : AppColors.textLight,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
+                _buildVersionFooter(isDark),
  
                 const SizedBox(height: AppSizes.xxl),
               ],
@@ -232,17 +250,150 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
  
-  Widget _sectionLabel(BuildContext context, String text) {
+  Widget _buildSettingsIntro(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return Container(
+      padding: const EdgeInsets.all(AppSizes.lg),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          colors: isDark
+              ? [
+                  AppColors.primary.withValues(alpha: 0.22),
+                  AppColors.primaryDark.withValues(alpha: 0.08),
+                ]
+              : [
+                  AppColors.primary.withValues(alpha: 0.12),
+                  AppColors.infoBg,
+                ],
+        ),
+        borderRadius: BorderRadius.circular(AppSizes.radiusXl),
+        border: Border.all(
+          color: AppColors.primary.withValues(alpha: isDark ? 0.28 : 0.16),
+        ),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 52,
+            height: 52,
+            decoration: BoxDecoration(
+              color: AppColors.primary,
+              borderRadius: BorderRadius.circular(AppSizes.radiusLg),
+              boxShadow: AppDecorations.primaryShadow(alpha: 0.2),
+            ),
+            child: const Icon(
+              LucideIcons.sliders,
+              color: Colors.white,
+              size: 23,
+            ),
+          ),
+          const SizedBox(width: AppSizes.md),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Make Sherize yours',
+                  style: TextStyle(
+                    color: isDark ? Colors.white : AppColors.textDark,
+                    fontSize: 17,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'Manage security, privacy and app preferences.',
+                  style: TextStyle(
+                    color: isDark ? Colors.white60 : AppColors.textMuted,
+                    fontSize: 13,
+                    height: 1.4,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildVersionFooter(bool isDark) {
+    return Container(
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSizes.lg,
+        vertical: AppSizes.md,
+      ),
+      decoration: BoxDecoration(
+        color: isDark
+            ? Colors.white.withValues(alpha: 0.035)
+            : AppColors.surfaceVariant.withValues(alpha: 0.7),
+        borderRadius: BorderRadius.circular(AppSizes.radiusLg),
+      ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Container(
+            width: 32,
+            height: 32,
+            decoration: BoxDecoration(
+              color: AppColors.primary.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(AppSizes.radiusSm),
+            ),
+            child: const Icon(
+              LucideIcons.sparkles,
+              size: 16,
+              color: AppColors.primary,
+            ),
+          ),
+          const SizedBox(width: AppSizes.sm),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                AppConstants.appName,
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w800,
+                  color: isDark ? Colors.white70 : AppColors.textDark,
+                ),
+              ),
+              Text(
+                'Version ${AppConstants.appVersion}',
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w500,
+                  color: isDark ? Colors.white38 : AppColors.textMuted,
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _sectionLabel(BuildContext context, String text, IconData icon) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     return Padding(
       padding: const EdgeInsets.only(left: AppSizes.xs),
-      child: Text(
-        text,
-        style: TextStyle(
-            color: isDark ? Colors.white54 : AppColors.textLabel,
-            fontSize: 13.5,
-            fontWeight: FontWeight.w700,
-            letterSpacing: 0.1),
+      child: Row(
+        children: [
+          Icon(
+            icon,
+            size: 16,
+            color: isDark ? AppColors.primaryLight : AppColors.primary,
+          ),
+          const SizedBox(width: AppSizes.sm),
+          Text(
+            text.toUpperCase(),
+            style: TextStyle(
+              color: isDark ? Colors.white60 : AppColors.textLabel,
+              fontSize: 12,
+              fontWeight: FontWeight.w800,
+              letterSpacing: 0.8,
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -272,7 +423,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
             (isDark
                 ? Colors.white.withValues(alpha: 0.05)
                 : AppColors.surfaceVariant),
-        borderRadius: BorderRadius.circular(AppSizes.radiusSm),
+        borderRadius: BorderRadius.circular(AppSizes.radiusMd),
+        border: Border.all(
+          color: isDark
+              ? Colors.white.withValues(alpha: 0.06)
+              : AppColors.border.withValues(alpha: 0.45),
+        ),
       ),
       child: child,
     );
@@ -280,20 +436,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
  
   Widget _card(BuildContext context, List<Widget> children) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final radius = BorderRadius.circular(AppSizes.radiusLg);
+    final radius = BorderRadius.circular(AppSizes.radiusXl);
  
     return Container(
       decoration: BoxDecoration(
         borderRadius: radius,
-        boxShadow: isDark
-            ? null
-            : [
-                BoxShadow(
-                  color: AppColors.textDark.withValues(alpha: 0.04),
-                  blurRadius: 14,
-                  offset: const Offset(0, 6),
-                ),
-              ],
+        boxShadow: isDark ? null : AppDecorations.shadowMd,
       ),
       // Material (instead of a decorated Container) so tile ripples are visible.
       child: Material(
@@ -302,7 +450,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         shape: RoundedRectangleBorder(
           borderRadius: radius,
           side: BorderSide(
-            color: Theme.of(context).dividerColor,
+            color: Theme.of(context).dividerColor.withValues(alpha: 0.75),
           ),
         ),
         child: Column(children: children),
@@ -332,13 +480,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
       ),
       title: Text(title,
           style: TextStyle(
-            fontWeight: FontWeight.w600, 
+             fontWeight: FontWeight.w700, 
             fontSize: 16,
             color: isDark ? Colors.white : AppColors.textDark,
           )),
       subtitle: subtitle != null ? Text(subtitle, style: TextStyle(
         fontSize: 13,
-        color: isDark ? Colors.white38 : AppColors.textMuted,
+        color: isDark ? Colors.white54 : AppColors.textMuted,
+        height: 1.35,
       )) : null,
       trailing: Icon(
         LucideIcons.chevronRight,
