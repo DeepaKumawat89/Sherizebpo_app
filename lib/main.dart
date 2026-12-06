@@ -367,7 +367,6 @@ import 'services/security_service.dart';
 import 'services/services.dart';
 import 'widgets/app_update_gate.dart';
 import 'widgets/maintenance_overlay.dart';
-import 'widgets/no_internet_gate.dart';
 
 /// Global keys used for navigation and snackbars outside the widget tree.
 final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
@@ -633,16 +632,7 @@ class _SherizeAppState extends State<SherizeApp> with WidgetsBindingObserver {
             ],
           ),
         );
-        if (!routing.authenticated ||
-            !routing.initialized ||
-            routing.restoreFailed ||
-            !routing.admin) {
-          return workspace;
-        }
-        return NoInternetGate(
-          startupChild: const SplashScreen(),
-          child: workspace,
-        );
+        return workspace;
       },
     );
   }

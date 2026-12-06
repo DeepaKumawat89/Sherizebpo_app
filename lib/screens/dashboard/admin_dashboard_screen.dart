@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -6,7 +8,9 @@ import 'package:provider/provider.dart';
 import 'package:intl/intl.dart';
 import '../../core/constants/constants.dart';
 import '../../services/auth_service.dart';
+import '../../services/network_connectivity_service.dart';
 import '../../routes.dart';
+import '../../widgets/no_internet_gate.dart';
 import 'widgets/admin_work_session_monitor.dart';
  
 /// Admin Dashboard Screen — Role-aware, task-reviewer focused.
@@ -32,6 +36,7 @@ class AdminDashboardScreen extends StatefulWidget {
  
 class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
   ErrorWidgetBuilder? _originalErrorWidgetBuilder;
+  bool _connectivityCheckComplete = false;
   FirebaseAuth get _auth => widget.auth ?? FirebaseAuth.instance;
   FirebaseFirestore get _firestore =>
       widget.firestore ?? FirebaseFirestore.instance;
@@ -82,6 +87,22 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
         ),
       );
     };
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(_checkConnectivityOnEntry());
+    });
+  }
+
+  Future<void> _checkConnectivityOnEntry() async {
+    try {
+      final network = context.read<NetworkConnectivityService>();
+      await network.checkNow(requireFresh: true);
+      if (network.isOffline) {
+        await network.checkNow(requireFresh: true);
+      }
+    } catch (_) {
+      return;
+    }
+    if (mounted) setState(() => _connectivityCheckComplete = true);
   }
  
   @override
@@ -211,8 +232,11 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
       });
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
- 
-    return Scaffold(
+
+    final connectivityCheckRunning =
+        context.select<NetworkConnectivityService, bool>((s) => s.isChecking);
+
+    final dashboard = Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: AppBar(
         backgroundColor: Theme.of(context).scaffoldBackgroundColor,
@@ -524,6 +548,12 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
           );
         },
       ),
+    );
+    return NoInternetGate(
+      showCheckingOverlay: false,
+      showOfflineOverlay:
+          _connectivityCheckComplete && !connectivityCheckRunning,
+      child: dashboard,
     );
   }
  
