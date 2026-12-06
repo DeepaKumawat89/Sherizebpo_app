@@ -204,7 +204,6 @@
 //     final routingState = context.select<
 //         AuthService,
 //         ({
-//           bool developer,
 //           bool authenticated,
 //           bool onboardingComplete,
 //           bool restoreFailed,
@@ -212,7 +211,6 @@
 //           String? adminRole,
 //           String role,
 //         })>((service) => (
-//           developer: service.isDeveloper,
 //           authenticated: service.isAuthenticated,
 //           onboardingComplete: service.onboardingComplete,
 //           restoreFailed: service.sessionRestoreFailed,
@@ -244,8 +242,7 @@
 //             // Only block if maintenance is ON, user is authenticated, and NOT a super_admin.
 //             final bool shouldBlock = maintenanceMode &&
 //                 routingState.authenticated &&
-//                 routingState.role != 'super_admin' &&
-//                 !routingState.developer;
+//                 routingState.role != 'super_admin';
 
 //             return NoInternetGate(
 //               startupChild: const SplashScreen(),
@@ -284,7 +281,6 @@
 //   Widget _buildInitialScreen(
 //     AuthService auth,
 //     ({
-//       bool developer,
 //       bool authenticated,
 //       bool onboardingComplete,
 //       bool restoreFailed,
@@ -295,9 +291,6 @@
 //   ) {
 //     // Firebase Auth persists the session on device, so startup-authenticated
 //     // users are restored directly into their workspace.
-//     if (routingState.developer) {
-//       return const _RouteRedirect(route: AppRoutes.devDashboard);
-//     }
 //     if (routingState.authenticated) {
 //       if (routingState.restoreFailed) {
 //         return Scaffold(body: Center(child: Column(
@@ -480,7 +473,6 @@ Future<void> _initializeNotifications() async {
 /// Records compare by value, so `select` only rebuilds when one changes.
 typedef _RoutingState = ({
   bool initialized,
-  bool developer,
   bool authenticated,
   bool onboardingComplete,
   bool restoreFailed,
@@ -578,7 +570,6 @@ class _SherizeAppState extends State<SherizeApp> with WidgetsBindingObserver {
     final routing = context.select<AuthService, _RoutingState>(
       (s) => (
         initialized: s.isInitialized,
-        developer: s.isDeveloper,
         authenticated: s.isAuthenticated,
         onboardingComplete: s.onboardingComplete,
         restoreFailed: s.sessionRestoreFailed,
@@ -596,11 +587,10 @@ class _SherizeAppState extends State<SherizeApp> with WidgetsBindingObserver {
       ),
     );
 
-    // Maintenance blocks authenticated users except super admins and developers.
+    // Maintenance blocks authenticated users except super admins.
     final shouldBlock = maintenance.isEnabled &&
         routing.authenticated &&
-        routing.role != 'super_admin' &&
-        !routing.developer;
+        routing.role != 'super_admin';
 
     return MaterialApp(
       title: AppConstants.appName,
@@ -649,13 +639,9 @@ class _SherizeAppState extends State<SherizeApp> with WidgetsBindingObserver {
   }
 
   /// Picks the first screen:
-  ///  1. Developer → dev dashboard.
-  ///  2. Restored session → admin or user dashboard (or retry on failure).
-  ///  3. Signed out → onboarding (first launch) or login.
+  ///  1. Restored session → admin or user dashboard (or retry on failure).
+  ///  2. Signed out → onboarding (first launch) or login.
   Widget _buildInitialScreen(_RoutingState routing) {
-    if (routing.developer) {
-      return const _RouteRedirect(route: AppRoutes.devDashboard);
-    }
     if (routing.authenticated) {
       if (routing.restoreFailed) return const _RestoreFailedScreen();
       if (routing.admin) {

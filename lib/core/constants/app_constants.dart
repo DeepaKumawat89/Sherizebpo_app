@@ -16,11 +16,6 @@ class AppConstants {
   static const String developerWebsite = 'novantixtech.com';
   static const String developerWebsiteUrl = 'https://novantixtech.com';
 
-  // ─── Developer Mode ─────────────────────────────────────
-  static const String developerRole = 'developer';
-  // Only this email may hold the developer role (attribution anchor).
-  // Change this to your own address before handover.
-  static const String developerEmail = 'nspi1919@gmail.com';
   // Remote, developer-controlled branding/credit config location.
   static const String appConfigCollection = 'app_config';
   static const String brandingConfigDoc = 'branding';

@@ -43,8 +43,6 @@
 // import 'screens/admin/admin_mail_screen.dart';
 // import 'screens/admin/admin_settings_screen.dart';
 // import 'screens/admin/admin_error_logs_screen.dart';
-// import 'screens/dev/dev_login_screen.dart';
-// import 'screens/dev/dev_dashboard_screen.dart';
 
 // /// Centralised named-route definitions.
 // class AppRoutes {
@@ -100,9 +98,6 @@
 
 //   static const String admin = '/admin';
 
-//   // ─── Developer Mode (hidden — never linked from any UI) ─────
-//   static const String devLogin = '/dev/access';
-//   static const String devDashboard = '/dev/console';
 
 //   // ─── Route Map ──────────────────────────────────────────────
 //   static Map<String, WidgetBuilder> get routes => {
@@ -158,8 +153,6 @@
 //         adminMail: (_) => const AdminMailScreen(),
 //         adminSettings: (_) => const AdminSettingsScreen(),
 //         adminErrorLogs: (_) => const AdminErrorLogsScreen(),
-//         devLogin: (_) => const DevLoginScreen(),
-//         devDashboard: (_) => const DevDashboardScreen(),
 //       };
 
 //   // ─── Route Generator (for args / guards) ────────────────────
@@ -288,8 +281,6 @@ import 'screens/auth/signup_screen.dart';
 import 'screens/auth/verify_gate_screen.dart';
 import 'screens/dashboard/admin_dashboard_screen.dart';
 import 'screens/dashboard/dashboard_screen.dart';
-import 'screens/dev/dev_dashboard_screen.dart';
-import 'screens/dev/dev_login_screen.dart';
 import 'screens/earnings/earnings_history_screen.dart';
 import 'screens/earnings/earnings_screen.dart';
 import 'screens/inbox/inbox_screen.dart';
@@ -366,9 +357,6 @@ class AppRoutes {
   static const String adminSettings = '/admin/settings';
   static const String adminErrorLogs = '/admin/error-logs';
 
-  // ─── Developer mode (hidden — never linked from any UI) ─────
-  static const String devLogin = '/dev/access';
-  static const String devDashboard = '/dev/console';
 
   // ─── Route map ──────────────────────────────────────────────
   /// Built once; previously a getter that allocated a new map on every access.
@@ -423,8 +411,6 @@ class AppRoutes {
     adminMail: (_) => const AdminMailScreen(),
     adminSettings: (_) => const AdminSettingsScreen(),
     adminErrorLogs: (_) => const AdminErrorLogsScreen(),
-    devLogin: (_) => const DevLoginScreen(),
-    devDashboard: (_) => const DevDashboardScreen(),
   };
 
   // ─── Route generator (routes that need arguments) ───────────

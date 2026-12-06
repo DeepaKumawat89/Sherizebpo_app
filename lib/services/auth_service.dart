@@ -50,6 +50,8 @@ class AuthService extends ChangeNotifier {
   ];
 
   bool get isAdmin => adminRoles.any(_roles.contains);
+  bool get _isEmployee =>
+      _roles.isNotEmpty && _roles.every((role) => role == 'worker');
   String? get activeAdminRole => _activeAdminRole;
   bool get sessionRestoreFailed => _sessionRestoreFailed;
 
@@ -86,16 +88,6 @@ class AuthService extends ChangeNotifier {
   String get role => _role ?? 'worker';
   // Trust the live Firebase Auth session status.
   bool get isAuthenticated => _auth.currentUser != null;
-
-  /// True only when the signed-in user holds the developer role AND their
-  /// email matches the hardcoded developer anchor. Requiring both means that
-  /// merely flipping a Firestore role to 'developer' is not enough to unlock
-  /// developer mode.
-  bool get isDeveloper {
-    final email = _auth.currentUser?.email?.toLowerCase();
-    return _role == AppConstants.developerRole &&
-        email == AppConstants.developerEmail.toLowerCase();
-  }
 
   bool get isLoading => _isLoading;
   bool get onboardingComplete => _onboardingComplete;
@@ -156,6 +148,14 @@ class AuthService extends ChangeNotifier {
             .timeout(const Duration(seconds: 10));
         if (!docSnap.exists) throw StateError('User profile unavailable');
         _restoreProfile(docSnap.data()!, prefs, user.uid);
+        if (!isAdmin && !_isEmployee) {
+          await _auth.signOut();
+          _token = null;
+          _workerId = null;
+          _role = null;
+          _roles = {};
+          _activeAdminRole = null;
+        }
       } else {
         // Session is null, clear the cached token to ensure isAuthenticated is false
         _token = null;
@@ -226,13 +226,33 @@ class AuthService extends ChangeNotifier {
           .get()
           .timeout(const Duration(seconds: 12));
       final data = snap.data();
-      _workerId = data?['workerId'];
-      _role = data?['role']?.toString().toLowerCase() ?? 'worker';
+      if (data == null) {
+        await _auth.signOut();
+        _isLoading = false;
+        notifyListeners();
+        return 'No user profile found. Contact support.';
+      }
+
+      final prefs = await SharedPreferences.getInstance();
+      _restoreProfile(data, prefs, user.uid);
+      if (!_isEmployee) {
+        final message = isAdmin
+            ? 'Use the Admin login for this account.'
+            : 'This account does not have access to the Employee workspace.';
+        await _auth.signOut();
+        _token = null;
+        _workerId = null;
+        _role = null;
+        _roles = {};
+        _activeAdminRole = null;
+        _isLoading = false;
+        notifyListeners();
+        return message;
+      }
 
       final token =
           await user.getIdToken(true).timeout(const Duration(seconds: 12));
       if (token != null) {
-        final prefs = await SharedPreferences.getInstance();
         await prefs.setBool(AppConstants.onboardingKey, true);
         _token = token;
         _onboardingComplete = true;
@@ -709,83 +729,6 @@ class AuthService extends ChangeNotifier {
       _isLoading = false;
       notifyListeners();
       return 'An unexpected error occurred: ${e.toString()}';
-    }
-  }
-
-  // ─── Developer Login ────────────────────────────────────────
-  /// Authenticates the developer via email + password. Requires BOTH the
-  /// Firestore role == 'developer' AND the email to match the hardcoded
-  /// developer anchor ([AppConstants.developerEmail]).
-  ///
-  /// Returns null on success, or a generic error message on failure. Errors
-  /// are intentionally vague so the hidden developer entry point does not
-  /// reveal which check failed.
-  Future<String?> developerLogin({
-    required String email,
-    required String password,
-  }) async {
-    _isLoading = true;
-    notifyListeners();
-
-    // Anchor check before hitting Firebase Auth.
-    if (email.trim().toLowerCase() !=
-        AppConstants.developerEmail.toLowerCase()) {
-      _isLoading = false;
-      notifyListeners();
-      return 'Access denied.';
-    }
-
-    try {
-      final userCredential = await _auth.signInWithEmailAndPassword(
-        email: email.trim(),
-        password: password,
-      );
-      final user = userCredential.user;
-      if (user == null) {
-        _isLoading = false;
-        notifyListeners();
-        return 'Authentication failed. Please try again.';
-      }
-
-      final userDoc = await FirebaseFirestore.instance
-          .collection('users')
-          .doc(user.uid)
-          .get();
-
-      final role = (userDoc.data()?['role'] ?? '').toString().toLowerCase();
-      if (role != AppConstants.developerRole) {
-        await _auth.signOut();
-        _isLoading = false;
-        notifyListeners();
-        return 'Access denied.';
-      }
-
-      _role = role;
-      _workerId = userDoc.data()?['workerId'];
-
-      final token = await user.getIdToken();
-      if (token != null) {
-        _token = token;
-      }
-
-      _isLoading = false;
-      notifyListeners();
-      return null; // success
-    } on FirebaseAuthException catch (e) {
-      _isLoading = false;
-      notifyListeners();
-      switch (e.code) {
-        case 'too-many-requests':
-          return 'Too many attempts. Please try later.';
-        case 'network-request-failed':
-          return 'No internet connection. Please try again.';
-        default:
-          return 'Invalid credentials.';
-      }
-    } catch (_) {
-      _isLoading = false;
-      notifyListeners();
-      return 'An unexpected error occurred.';
     }
   }
 
