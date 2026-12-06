@@ -25,8 +25,8 @@ class AppUpdateGate extends StatefulWidget {
 
 class _AppUpdateGateState extends State<AppUpdateGate>
     with WidgetsBindingObserver {
-  static const Color _blueTop = Color(0xFF3B6CF0);
-  static const Color _blueBottom = Color(0xFF2650C8);
+  static const Color _blueTop = Color(0xFF6366F1);
+  static const Color _blueBottom = Color(0xFF4F46E5);
   static const String _packageId = 'in.sherize.app';
   static const String _message =
       'A newer version of Sherize is available on Google Play. '

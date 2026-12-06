@@ -162,7 +162,7 @@ class _TaskListScreenState extends State<TaskListScreen>
     return Padding(
       padding: EdgeInsets.fromLTRB(
         _hPad,
-        AppSizes.lg,
+        AppSizes.sm,
         _hPad,
         0,
       ),

@@ -154,7 +154,7 @@ Future<void> _openWifiSettings() =>
 
 /// Keeps the current navigator mounted and covers it only while internet
 /// access is unavailable. This preserves auth state, routes, and cached data.
-class NoInternetGate extends StatelessWidget {
+class NoInternetGate extends StatefulWidget {
   const NoInternetGate({
     super.key,
     required this.child,
@@ -173,13 +173,55 @@ class NoInternetGate extends StatelessWidget {
   final String iconAsset;
 
   @override
+  State<NoInternetGate> createState() => _NoInternetGateState();
+}
+
+class _NoInternetGateState extends State<NoInternetGate> {
+  NetworkConnectivityService? _network;
+  bool _dismissedForCurrentOutage = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final network = context.read<NetworkConnectivityService>();
+    if (identical(network, _network)) return;
+    _network?.removeListener(_handleConnectivityChange);
+    _network = network;
+    network.addListener(_handleConnectivityChange);
+  }
+
+  void _handleConnectivityChange() {
+    if (mounted &&
+        _dismissedForCurrentOutage &&
+        (_network?.isOnline ?? false)) {
+      setState(() => _dismissedForCurrentOutage = false);
+    }
+  }
+
+  Future<void> _dismissAndRetry() async {
+    if (!_dismissedForCurrentOutage) {
+      setState(() => _dismissedForCurrentOutage = true);
+    }
+    final network = _network;
+    if (network != null) await network.checkNow();
+  }
+
+  @override
+  void dispose() {
+    _network?.removeListener(_handleConnectivityChange);
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final (status, isOffline, isChecking) = context.select<
         NetworkConnectivityService,
         (InternetStatus, bool, bool)>((s) => (s.status, s.isOffline, s.isChecking));
     final showingCheck =
-        showCheckingOverlay && status == InternetStatus.checking;
-    final showingOffline = showOfflineOverlay && isOffline;
+        widget.showCheckingOverlay && status == InternetStatus.checking;
+    final showingOffline = widget.showOfflineOverlay &&
+        isOffline &&
+        !_dismissedForCurrentOutage;
     final blocked = showingCheck || showingOffline;
 
     return Stack(
@@ -189,17 +231,17 @@ class NoInternetGate extends StatelessWidget {
           excluding: blocked,
           child: ExcludeSemantics(
             excluding: blocked,
-            child: IgnorePointer(ignoring: blocked, child: child),
+            child: IgnorePointer(ignoring: blocked, child: widget.child),
           ),
         ),
         if (showingCheck)
-          startupChild ?? const SizedBox.shrink()
+          widget.startupChild ?? const SizedBox.shrink()
         else if (showingOffline)
           _NoInternetScreen(
             checking: isChecking,
-            iconAsset: iconAsset,
-            onRetry: () => context.read<NetworkConnectivityService>().checkNow(),
-            onOpenSettings: onOpenSettings,
+            iconAsset: widget.iconAsset,
+            onRetry: _dismissAndRetry,
+            onOpenSettings: widget.onOpenSettings,
           ),
       ],
     );
@@ -219,8 +261,8 @@ class _NoInternetScreen extends StatelessWidget {
   final Future<void> Function() onRetry;
   final Future<void> Function() onOpenSettings;
 
-  static const _blueTop = Color(0xFF3B6CF0);
-  static const _blueBottom = Color(0xFF2650C8);
+  static const _blueTop = Color(0xFF6366F1);
+  static const _blueBottom = Color(0xFF4F46E5);
   static const _title = 'No Internet\nConnection';
   static const _message =
       'Please check your Wi-Fi or mobile data connection '
@@ -326,7 +368,7 @@ class _NoInternetScreen extends StatelessWidget {
                               ),
                               SizedBox(height: compact ? 24 : 32),
                               FilledButton(
-                                onPressed: checking ? null : onRetry,
+                                onPressed: onOpenSettings,
                                 style: FilledButton.styleFrom(
                                   minimumSize: Size.fromHeight(buttonHeight),
                                   backgroundColor: Colors.white,
@@ -337,10 +379,10 @@ class _NoInternetScreen extends StatelessWidget {
                                     borderRadius: BorderRadius.circular(10),
                                   ),
                                 ),
-                                child: Text(
-                                  checking ? 'Checking...' : 'Try Again',
+                                child: const Text(
+                                  'Open Settings',
                                   textAlign: TextAlign.center,
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontSize: 14,
                                     fontWeight: FontWeight.w600,
                                   ),
@@ -349,14 +391,15 @@ class _NoInternetScreen extends StatelessWidget {
                               const SizedBox(height: 4),
                               Center(
                                 child: TextButton(
-                                  onPressed: onOpenSettings,
+                                  onPressed: checking ? null : onRetry,
                                   style: TextButton.styleFrom(
                                     foregroundColor: Colors.white,
+                                    disabledForegroundColor: Colors.white70,
                                     minimumSize: const Size(64, 44),
                                   ),
-                                  child: const Text(
-                                    'Open Settings',
-                                    style: TextStyle(
+                                  child: Text(
+                                    checking ? 'Checking...' : 'OK',
+                                    style: const TextStyle(
                                       fontSize: 14,
                                       fontWeight: FontWeight.w600,
                                     ),

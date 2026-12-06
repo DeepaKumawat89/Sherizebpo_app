@@ -489,17 +489,20 @@ class SherizeApp extends StatefulWidget {
 
 class _SherizeAppState extends State<SherizeApp> with WidgetsBindingObserver {
   NetworkConnectivityService? _network;
+  late final NavigatorObserver _destinationObserver;
   bool _wasOnline = false;
+  bool _hasReachedDestination = false;
 
   @override
   void initState() {
     super.initState();
+    _destinationObserver = _DestinationObserver(_handleDestinationChanged);
     WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) => _onFirstFrame());
   }
 
-  /// Restores session/security first; remote config waits one more frame
-  /// so it doesn't compete with the initial render.
+  /// Restores session/security and starts the maintenance check. Other remote
+  /// configuration waits one more frame so it doesn't compete with rendering.
   void _onFirstFrame() {
     if (!mounted) return;
 
@@ -513,12 +516,17 @@ class _SherizeAppState extends State<SherizeApp> with WidgetsBindingObserver {
     }
     unawaited(context.read<AuthService>().init());
     unawaited(context.read<SecurityService>().init());
+    context.read<PlatformSettingsService>().init();
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      context.read<PlatformSettingsService>().init();
       context.read<CreditConfigService>().init();
     });
+  }
+
+  void _handleDestinationChanged(bool hasReachedDestination) {
+    if (!mounted || _hasReachedDestination == hasReachedDestination) return;
+    setState(() => _hasReachedDestination = hasReachedDestination);
   }
 
   Future<void> _checkRestoredLocationSilently() async {
@@ -589,6 +597,7 @@ class _SherizeAppState extends State<SherizeApp> with WidgetsBindingObserver {
     // Maintenance blocks authenticated users except super admins.
     final shouldBlock = maintenance.isEnabled &&
         routing.authenticated &&
+        _hasReachedDestination &&
         routing.role != 'super_admin';
 
     return MaterialApp(
@@ -604,7 +613,7 @@ class _SherizeAppState extends State<SherizeApp> with WidgetsBindingObserver {
           : const SplashScreen(),
       routes: AppRoutes.routes,
       onGenerateRoute: AppRoutes.onGenerateRoute,
-      navigatorObservers: [AppRoutes.routeObserver],
+      navigatorObservers: [AppRoutes.routeObserver, _destinationObserver],
       builder: (context, child) {
         final workspace = AppUpdateGate(
           loadingChild: const SplashScreen(),
@@ -654,6 +663,35 @@ class _SherizeAppState extends State<SherizeApp> with WidgetsBindingObserver {
     return _RouteRedirect(
       route: routing.onboardingComplete ? AppRoutes.login : AppRoutes.onboarding,
     );
+  }
+}
+
+class _DestinationObserver extends NavigatorObserver {
+  _DestinationObserver(this.onChanged);
+
+  final ValueChanged<bool> onChanged;
+
+  void _report(Route<dynamic>? route) {
+    final hasReachedDestination =
+        route != null && route.settings.name != Navigator.defaultRouteName;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      onChanged(hasReachedDestination);
+    });
+  }
+
+  @override
+  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    _report(route);
+  }
+
+  @override
+  void didReplace({Route<dynamic>? newRoute, Route<dynamic>? oldRoute}) {
+    _report(newRoute);
+  }
+
+  @override
+  void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    _report(previousRoute);
   }
 }
 

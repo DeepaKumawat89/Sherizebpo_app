@@ -10,6 +10,7 @@ class PlatformSettingsService extends ChangeNotifier {
   final FirebaseAuth? _auth;
   StreamSubscription<String?>? _authSub;
   int _session = 0;
+  bool _maintenanceCheckStarted = false;
   double _minWithdrawalAmount = 100.0;
   double _platformCommission = 10.0;
   double _maxTaskPayout = 500.0;
@@ -49,12 +50,15 @@ class PlatformSettingsService extends ChangeNotifier {
       _minWithdrawalAmount = 100.0;
       _platformCommission = 10.0;
       _maxTaskPayout = 500.0;
-      _maintenanceMode = false;
       _earningsSystemEnabled = true;
       _announcement = '';
       _isInitialized = userId == null;
       notifyListeners();
       if (userId == null) return;
+      if (!_maintenanceCheckStarted) {
+        _maintenanceCheckStarted = true;
+        unawaited(checkNow(db));
+      }
       _listenToSettings(db, session);
     });
   }
@@ -81,7 +85,8 @@ class PlatformSettingsService extends ChangeNotifier {
     });
   }
 
-  /// Refreshes the platform settings immediately for the maintenance screen.
+  /// Reads the dedicated maintenance gate. Called once during Splash and again
+  /// only when the user explicitly checks the maintenance status.
   Future<void> checkNow([FirebaseFirestore? firestore]) async {
     if (_isCheckingMaintenanceStatus) return;
 
@@ -90,13 +95,9 @@ class PlatformSettingsService extends ChangeNotifier {
     try {
       final doc = await (firestore ?? FirebaseFirestore.instance)
           .collection('platform_settings')
-          .doc('main')
+          .doc('PJGie0bgRk45MHVpPcW3')
           .get();
-      if (doc.exists && doc.data() != null) {
-        _applySettings(doc.data()!);
-      } else {
-        _applySettings(const {});
-      }
+      _maintenanceMode = doc.data()?['Maintenancegate'] == true;
       _isInitialized = true;
     } catch (error) {
       debugPrint('Unable to refresh platform settings: $error');
@@ -111,7 +112,6 @@ class PlatformSettingsService extends ChangeNotifier {
         (data['minWithdrawalAmount'] ?? 100.0).toDouble();
     _platformCommission = (data['platformCommission'] ?? 10.0).toDouble();
     _maxTaskPayout = (data['maxTaskPayout'] ?? 500.0).toDouble();
-    _maintenanceMode = data['maintenanceMode'] ?? false;
     _earningsSystemEnabled = data['earningsSystemEnabled'] ?? true;
     _announcement = data['announcement'] ?? '';
   }

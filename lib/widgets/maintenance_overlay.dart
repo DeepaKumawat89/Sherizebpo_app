@@ -76,8 +76,8 @@ class MaintenanceOverlay extends StatelessWidget {
   final VoidCallback? onContactSupport;
   final String iconAsset;
 
-  static const _blueTop = Color(0xFF3B6CF0);
-  static const _blueBottom = Color(0xFF2650C8);
+  static const _blueTop = Color(0xFF6366F1);
+  static const _blueBottom = Color(0xFF4F46E5);
   static const _title = 'Under\nMaintenance';
   static const _message =
       'Sherize is currently undergoing scheduled maintenance '
@@ -203,25 +203,28 @@ class MaintenanceOverlay extends StatelessWidget {
                                   ),
                                 ),
                               ),
-                              if (onContactSupport != null) ...[
-                                const SizedBox(height: 4),
-                                Center(
-                                  child: TextButton(
-                                    onPressed: onContactSupport,
-                                    style: TextButton.styleFrom(
-                                      foregroundColor: Colors.white,
-                                      minimumSize: const Size(64, 44),
-                                    ),
-                                    child: const Text(
-                                      'Contact Support',
-                                      style: TextStyle(
-                                        fontSize: 14,
-                                        fontWeight: FontWeight.w600,
+                              const SizedBox(height: 4),
+                              SizedBox(
+                                height: 44,
+                                child: onContactSupport == null
+                                    ? null
+                                    : Center(
+                                        child: TextButton(
+                                          onPressed: onContactSupport,
+                                          style: TextButton.styleFrom(
+                                            foregroundColor: Colors.white,
+                                            minimumSize: const Size(64, 44),
+                                          ),
+                                          child: const Text(
+                                            'Contact Support',
+                                            style: TextStyle(
+                                              fontSize: 14,
+                                              fontWeight: FontWeight.w600,
+                                            ),
+                                          ),
+                                        ),
                                       ),
-                                    ),
-                                  ),
-                                ),
-                              ],
+                              ),
                             ],
                           ),
                         ),

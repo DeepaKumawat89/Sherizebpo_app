@@ -278,9 +278,8 @@ class _ProfileBody extends StatelessWidget {
         ? AppSizes.base
         : AppSizes.screenPaddingH;
 
-    return CustomScrollView(
-      physics: const BouncingScrollPhysics(),
-      slivers: [
+    return Column(
+      children: [
         ProfileHeader(
           userName: profile.name,
           employeeId: profile.employeeId,
@@ -291,9 +290,17 @@ class _ProfileBody extends StatelessWidget {
           kycStatus: kyc.label,
           kycColor: kyc.color,
         ),
-        SliverPadding(
-          padding: EdgeInsets.fromLTRB(hPad, AppSizes.xl, hPad, AppSizes.xxxl),
-          sliver: SliverList.list(
+        Expanded(
+          child: ListView(
+            physics: const BouncingScrollPhysics(),
+            padding: EdgeInsets.fromLTRB(
+              hPad,
+              AppSizes.xl,
+              hPad,
+              AppSizes.xxxl +
+                  72 +
+                  MediaQuery.viewPaddingOf(context).bottom,
+            ),
             children: [
               _EarningsStat(earnings: profile.earnings),
               if (!kyc.isVerified) ...[
@@ -996,10 +1003,9 @@ class ProfileHeader extends StatelessWidget {
     final bodyCardHeight = profileCardHeight * 0.60;
     final headerHeight = topInset + _toolbarHeight + _lowerHeaderHeight;
 
-    return SliverToBoxAdapter(
-      child: SizedBox(
-        height: headerHeight + bodyCardHeight,
-        child: Stack(
+    return SizedBox(
+      height: headerHeight + bodyCardHeight,
+      child: Stack(
           clipBehavior: Clip.none,
           children: [
             _HeaderBackground(
@@ -1247,7 +1253,6 @@ class ProfileHeader extends StatelessWidget {
               ),
             ),
           ],
-        ),
       ),
     );
   }
@@ -1302,14 +1307,6 @@ class _HeaderBackground extends StatelessWidget {
             height: ProfileHeader._toolbarHeight,
             child: Row(
               children: [
-                if (Navigator.canPop(context)) ...[
-                  _HeaderIconButton(
-                    label: 'Back',
-                    icon: LucideIcons.arrowLeft,
-                    onTap: () => Navigator.maybePop(context),
-                  ),
-                  const SizedBox(width: AppSizes.sm),
-                ],
                 Expanded(
                   child: Text(
                     'Profile',
@@ -1545,47 +1542,6 @@ class _KycBadge extends StatelessWidget {
             ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _HeaderIconButton extends StatelessWidget {
-  const _HeaderIconButton({
-    required this.label,
-    required this.icon,
-    required this.onTap,
-  });
-
-  final String label;
-  final IconData icon;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Tooltip(
-      message: label,
-      child: Semantics(
-        button: true,
-        label: label,
-        child: SizedBox(
-          width: 44,
-          height: 44,
-          child: Material(
-            color: Colors.white.withValues(alpha: 0.14),
-            clipBehavior: Clip.antiAlias,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(AppSizes.radiusMd),
-              side: BorderSide(color: Colors.white.withValues(alpha: 0.22)),
-            ),
-            child: InkWell(
-              onTap: onTap,
-              splashColor: Colors.white.withValues(alpha: 0.18),
-              highlightColor: Colors.white.withValues(alpha: 0.08),
-              child: Icon(icon, size: 19, color: Colors.white),
-            ),
-          ),
-        ),
       ),
     );
   }

@@ -19,7 +19,6 @@ class _AdminSettingsScreenState extends State<AdminSettingsScreen> {
   final _maxTaskPayoutCtrl = TextEditingController();
   final _announcementCtrl = TextEditingController();
   bool _notificationsEnabled = true;
-  bool _maintenanceMode = false;
 
   bool _isSaving = false;
   bool _isLoading = true;
@@ -55,7 +54,6 @@ class _AdminSettingsScreenState extends State<AdminSettingsScreen> {
             (data['maxTaskPayout']?.toString() ?? '1000');
         _announcementCtrl.text = data['announcement'] ?? '';
         _notificationsEnabled = data['notificationsEnabled'] ?? true;
-        _maintenanceMode = data['maintenanceMode'] ?? false;
       }
     } catch (e) {
       debugPrint('Failed to load settings: $e');
@@ -78,7 +76,6 @@ class _AdminSettingsScreenState extends State<AdminSettingsScreen> {
         'platformCommission': double.parse(_commissionCtrl.text.trim()),
         'maxTaskPayout': double.parse(_maxTaskPayoutCtrl.text.trim()),
         'notificationsEnabled': _notificationsEnabled,
-        'maintenanceMode': _maintenanceMode,
         'announcement': _announcementCtrl.text.trim(),
         'updatedAt': FieldValue.serverTimestamp(),
         'updatedBy': 'admin',
@@ -195,21 +192,6 @@ class _AdminSettingsScreenState extends State<AdminSettingsScreen> {
                 secondary: const Icon(LucideIcons.bell),
                 contentPadding: EdgeInsets.zero,
                 activeThumbColor: AppColors.primary,
-              ),
-              const SizedBox(height: AppSizes.md),
-              SwitchListTile(
-                title: const Text('Maintenance Mode',
-                    style: TextStyle(
-                        color: AppColors.textDark,
-                        fontWeight: FontWeight.w600)),
-                subtitle: const Text(
-                    'Block employee access and show maintenance message',
-                    style: TextStyle(color: AppColors.textMuted)),
-                value: _maintenanceMode,
-                onChanged: (val) => setState(() => _maintenanceMode = val),
-                secondary: const Icon(LucideIcons.construction, color: AppColors.error),
-                contentPadding: EdgeInsets.zero,
-                activeThumbColor: AppColors.error,
               ),
               const SizedBox(height: AppSizes.md),
               TextFormField(

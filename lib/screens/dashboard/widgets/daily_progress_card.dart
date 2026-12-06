@@ -169,6 +169,7 @@ class _DailyProgressCardState extends State<DailyProgressCard>
     required String confirmLabel,
     required IconData icon,
     required Color accent,
+    Gradient? confirmGradient,
     String cancelLabel = 'Cancel',
   }) async {
     return await showDialog<bool>(
@@ -241,7 +242,7 @@ class _DailyProgressCardState extends State<DailyProgressCard>
                             ),
                             child: Text(cancelLabel),
                           );
-                          final confirmButton = FilledButton(
+                          final solidConfirmButton = FilledButton(
                             onPressed: () => Navigator.pop(ctx, true),
                             style: FilledButton.styleFrom(
                               minimumSize: const Size(0, 48),
@@ -249,6 +250,27 @@ class _DailyProgressCardState extends State<DailyProgressCard>
                             ),
                             child: Text(confirmLabel),
                           );
+                          final Widget confirmButton;
+                          if (confirmGradient == null) {
+                            confirmButton = solidConfirmButton;
+                          } else {
+                            confirmButton = DecoratedBox(
+                              decoration: BoxDecoration(
+                                gradient: confirmGradient,
+                                borderRadius: BorderRadius.circular(20),
+                              ),
+                              child: FilledButton(
+                                onPressed: () => Navigator.pop(ctx, true),
+                                style: FilledButton.styleFrom(
+                                  minimumSize: const Size(0, 48),
+                                  foregroundColor: Colors.white,
+                                  backgroundColor: Colors.transparent,
+                                  shadowColor: Colors.transparent,
+                                ),
+                                child: Text(confirmLabel),
+                              ),
+                            );
+                          }
                           if (stackButtons) {
                             return Column(
                               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -371,6 +393,7 @@ class _DailyProgressCardState extends State<DailyProgressCard>
       confirmLabel: 'Take Break',
       icon: LucideIcons.pause,
       accent: _kBreak,
+      confirmGradient: AppDecorations.primaryGradient,
     );
     if (ok) {
       await _run(() async {
@@ -590,7 +613,10 @@ class _DailyProgressCardState extends State<DailyProgressCard>
             ],
           ),
         ),
-        _StatusChip(status: s.status),
+        if (s.status == WorkStatus.onBreak)
+          const _StatusChip(text: 'On Break', color: _kBreak)
+        else if (s.status == WorkStatus.ended)
+          const _StatusChip(text: 'Completed', color: AppColors.primary),
       ],
     );
   }
@@ -863,11 +889,8 @@ class _DailyProgressCardState extends State<DailyProgressCard>
           _GradientButton(
             label: 'Take Break',
             icon: LucideIcons.pause,
-            gradient: const LinearGradient(
-                colors: [_kBreak, _kBreakLight],
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight),
-            shadowColor: _kBreak,
+            gradient: AppDecorations.primaryGradient,
+            shadowColor: AppColors.primary,
             loading: _busy,
             onTap: _confirmBreak,
           ),
@@ -927,31 +950,13 @@ class _DailyProgressCardState extends State<DailyProgressCard>
 // ═══════════════════════════════════════════════════════════
  
 class _StatusChip extends StatelessWidget {
-  const _StatusChip({required this.status});
-  final WorkStatus status;
+  const _StatusChip({required this.text, required this.color});
+
+  final String text;
+  final Color color;
  
   @override
   Widget build(BuildContext context) {
-    late final String text;
-    late final Color color;
-    switch (status) {
-      case WorkStatus.active:
-        text = 'Active';
-        color = _kDone;
-        break;
-      case WorkStatus.onBreak:
-        text = 'On Break';
-        color = _kBreak;
-        break;
-      case WorkStatus.ended:
-        text = 'Completed';
-        color = AppColors.primary;
-        break;
-      case WorkStatus.idle:
-        text = 'Not started';
-        color = Colors.grey;
-        break;
-    }
     return AnimatedContainer(
       duration: const Duration(milliseconds: 300),
       padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
@@ -963,76 +968,16 @@ class _StatusChip extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          _PulseDot(color: color, pulsing: status == WorkStatus.active),
+          Container(
+            width: 8,
+            height: 8,
+            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+          ),
           const SizedBox(width: 6),
           Text(text,
               style: TextStyle(
                   color: color, fontSize: 11.5, fontWeight: FontWeight.w800)),
         ],
-      ),
-    );
-  }
-}
- 
-class _PulseDot extends StatefulWidget {
-  const _PulseDot({required this.color, required this.pulsing});
-  final Color color;
-  final bool pulsing;
- 
-  @override
-  State<_PulseDot> createState() => _PulseDotState();
-}
- 
-class _PulseDotState extends State<_PulseDot>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _c = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 1100),
-  );
- 
-  @override
-  void initState() {
-    super.initState();
-    if (widget.pulsing) _c.repeat(reverse: true);
-  }
- 
-  @override
-  void didUpdateWidget(covariant _PulseDot old) {
-    super.didUpdateWidget(old);
-    if (widget.pulsing && !_c.isAnimating) {
-      _c.repeat(reverse: true);
-    } else if (!widget.pulsing && _c.isAnimating) {
-      _c.stop();
-      _c.value = 0;
-    }
-  }
- 
-  @override
-  void dispose() {
-    _c.dispose();
-    super.dispose();
-  }
- 
-  @override
-  Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: _c,
-      builder: (_, __) => Container(
-        width: 8,
-        height: 8,
-        decoration: BoxDecoration(
-          color: widget.color,
-          shape: BoxShape.circle,
-          boxShadow: widget.pulsing
-              ? [
-                  BoxShadow(
-                    color: widget.color.withValues(alpha: 0.55 * (1 - _c.value)),
-                    blurRadius: 2 + 8 * _c.value,
-                    spreadRadius: 4 * _c.value,
-                  ),
-                ]
-              : null,
-        ),
       ),
     );
   }
