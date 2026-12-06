@@ -13,6 +13,7 @@ import '../../services/attendance_location_service.dart';
 import '../../services/network_connectivity_service.dart';
 import '../../services/platform_settings_service.dart';
 import '../../widgets/earnings_card.dart';
+import '../../widgets/no_internet_gate.dart';
 import '../../widgets/onboarding_checklist_card.dart';
 import '../../widgets/task_summary_card.dart';
 import '../jobs/applicant_home_screen.dart';
@@ -58,6 +59,7 @@ class _DashboardScreenState extends State<DashboardScreen>
   bool _handlingLocation = false;
   bool _requestedLocationPermission = false;
   bool _requestedLocationService = false;
+  bool _connectivityCheckComplete = false;
 
   @override
   void initState() {
@@ -73,8 +75,23 @@ class _DashboardScreenState extends State<DashboardScreen>
     if (_currentTab == 0) _fadeCtrl.forward();
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) unawaited(_handleLocationRequirement());
+      if (!mounted) return;
+      unawaited(_checkConnectivityOnEntry());
+      unawaited(_handleLocationRequirement());
     });
+  }
+
+  Future<void> _checkConnectivityOnEntry() async {
+    try {
+      final network = context.read<NetworkConnectivityService>();
+      await network.checkNow(requireFresh: true);
+      if (network.isOffline) {
+        await network.checkNow(requireFresh: true);
+      }
+    } catch (_) {
+      return;
+    }
+    if (mounted) setState(() => _connectivityCheckComplete = true);
   }
 
   @override
@@ -147,29 +164,37 @@ class _DashboardScreenState extends State<DashboardScreen>
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
 
-    return Scaffold(
-      extendBody: true,
-      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-      body: IndexedStack(
-        index: _currentTab,
-        children: [
-          _visitedTabs[0]
-              ? FadeTransition(
-                  opacity: _fadeAnim,
-                  child: _HomeTab(
-                    uid: user.uid,
-                    isActive: _currentTab == 0,
-                    onSelectTab: _selectTab,
-                  ),
-                )
-              : const SizedBox.shrink(),
-          _visitedTabs[1] ? const TaskListScreen() : const SizedBox.shrink(),
-          _visitedTabs[2] ? const ProfileScreen() : const SizedBox.shrink(),
-        ],
-      ),
-      bottomNavigationBar: DashboardBottomNavBar(
-        selectedIndex: _currentTab,
-        onTap: _selectTab,
+    final connectivityCheckRunning =
+        context.select<NetworkConnectivityService, bool>((s) => s.isChecking);
+
+    return NoInternetGate(
+      showCheckingOverlay: false,
+      showOfflineOverlay:
+          _connectivityCheckComplete && !connectivityCheckRunning,
+      child: Scaffold(
+        extendBody: true,
+        backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+        body: IndexedStack(
+          index: _currentTab,
+          children: [
+            _visitedTabs[0]
+                ? FadeTransition(
+                    opacity: _fadeAnim,
+                    child: _HomeTab(
+                      uid: user.uid,
+                      isActive: _currentTab == 0,
+                      onSelectTab: _selectTab,
+                    ),
+                  )
+                : const SizedBox.shrink(),
+            _visitedTabs[1] ? const TaskListScreen() : const SizedBox.shrink(),
+            _visitedTabs[2] ? const ProfileScreen() : const SizedBox.shrink(),
+          ],
+        ),
+        bottomNavigationBar: DashboardBottomNavBar(
+          selectedIndex: _currentTab,
+          onTap: _selectTab,
+        ),
       ),
     );
   }
@@ -300,9 +325,6 @@ class _HomeTabState extends State<_HomeTab> {
     required String? startWorkSessionStatus,
   }) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final announcement = context.select<PlatformSettingsService, String>(
-      (settings) => settings.announcement,
-    );
     final earningsEnabled = context.select<PlatformSettingsService, bool>(
       (settings) => settings.earningsSystemEnabled,
     );
@@ -333,11 +355,6 @@ class _HomeTabState extends State<_HomeTab> {
                 canStartWorkSession: canStartWorkSession,
                 startWorkSessionStatus: startWorkSessionStatus,
               ),
-              if (announcement.trim().isNotEmpty)
-                _AnnouncementBanner(
-                  announcement: announcement,
-                  isDark: isDark,
-                ),
               if (earningsEnabled) ...[
                 _EarningsSection(
                   walletStream: _walletStream,
@@ -570,97 +587,6 @@ class _DatePill extends StatelessWidget {
             ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-// ═══════════════════════════════════════════════════════════
-// ANNOUNCEMENT
-// ═══════════════════════════════════════════════════════════
-class _AnnouncementBanner extends StatelessWidget {
-  const _AnnouncementBanner({
-    required this.announcement,
-    required this.isDark,
-  });
-
-  final String announcement;
-  final bool isDark;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: AppSizes.xl),
-      clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(
-        color: isDark
-            ? AppColors.primary.withValues(alpha: 0.12)
-            : AppColors.primarySoft,
-        borderRadius: BorderRadius.circular(AppSizes.radiusXl),
-        border: Border.all(
-          color: isDark
-              ? AppColors.primary.withValues(alpha: 0.24)
-              : AppColors.primaryMuted,
-        ),
-        boxShadow: isDark ? null : AppDecorations.shadowSm,
-      ),
-      child: IntrinsicHeight(
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Container(width: 5, color: AppColors.primary),
-            Expanded(
-              child: Padding(
-                padding: const EdgeInsets.all(AppSizes.base),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Container(
-                      width: 42,
-                      height: 42,
-                      decoration:
-                          AppDecorations.iconBox(color: AppColors.primary),
-                      child: const Icon(
-                        LucideIcons.megaphone,
-                        color: AppColors.primary,
-                        size: 20,
-                      ),
-                    ),
-                    const SizedBox(width: AppSizes.md),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Announcement',
-                            style: TextStyle(
-                              color: isDark
-                                  ? AppColors.primaryLight
-                                  : AppColors.primaryDark,
-                              fontWeight: FontWeight.w800,
-                              fontSize: 14,
-                              letterSpacing: 0.1,
-                            ),
-                          ),
-                          const SizedBox(height: AppSizes.xs),
-                          Text(
-                            announcement,
-                            style: TextStyle(
-                              color:
-                                  isDark ? Colors.white70 : AppColors.textBody,
-                              height: 1.5,
-                              fontSize: 13,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ],
-        ),
       ),
     );
   }

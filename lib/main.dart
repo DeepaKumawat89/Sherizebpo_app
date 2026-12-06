@@ -633,7 +633,12 @@ class _SherizeAppState extends State<SherizeApp> with WidgetsBindingObserver {
             ],
           ),
         );
-        if (!routing.authenticated) return workspace;
+        if (!routing.authenticated ||
+            !routing.initialized ||
+            routing.restoreFailed ||
+            !routing.admin) {
+          return workspace;
+        }
         return NoInternetGate(
           startupChild: const SplashScreen(),
           child: workspace,
