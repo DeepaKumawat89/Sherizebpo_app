@@ -217,7 +217,9 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Apply now'));
     await tester.pumpAndSettle();
-    expect(find.text('Apply — Customer Support Associate'), findsOneWidget);
+    expect(find.text('Apply'), findsOneWidget);
+    expect(find.text('Customer Support Associate'), findsWidgets);
+    expect(find.text('Upload resume *'), findsOneWidget);
     expect(tester.takeException(), isNull);
 
     final submit = find.text('Submit Application');
@@ -229,7 +231,28 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Enter your name'), findsOneWidget);
     expect(find.text('Enter a valid 10-digit number'), findsOneWidget);
+    expect(find.text('Enter a valid email address'), findsOneWidget);
+    expect(
+      find.text('Upload your resume (PDF, DOC, or DOCX up to 5 MB).'),
+      findsOneWidget,
+    );
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('expired openings are excluded from public jobs list',
+      (tester) async {
+    final firestore = FakeFirebaseFirestore();
+    await _addOpening(firestore);
+    await firestore.collection('job_postings').doc('expired').set({
+      'status': 'open',
+      'title': 'Expired Opening',
+      'lastDate': '2020-01-01',
+    });
+    await _pumpPortal(tester, firestore);
+    await tester.pumpAndSettle();
+    expect(find.text('Customer Support Associate'), findsOneWidget);
+    expect(find.text('Expired Opening'), findsNothing);
+    expect(find.text('1 role available'), findsOneWidget);
   });
 
   testWidgets('job cards and application sheet follow dark theme',

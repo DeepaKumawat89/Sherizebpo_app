@@ -14,12 +14,12 @@
  *   - refundWithdrawal(...)   → atomically returns funds to a worker's ledger
  */
 
-const functions = require("firebase-functions/v1");
 const admin = require("firebase-admin");
+const { safeFunctionsConfig } = require("../utils/runtimeConfig");
 
 /** Razorpay API credentials from env or `firebase functions:config`. */
 function getPayoutCredentials() {
-    const cfg = (functions.config().razorpay) || {};
+    const cfg = safeFunctionsConfig().razorpay || {};
     const keyId = process.env.RAZORPAY_KEY_ID || cfg.key_id || "";
     const keySecret = process.env.RAZORPAY_KEY_SECRET || cfg.key_secret || "";
     return { keyId, keySecret };
@@ -43,7 +43,7 @@ async function resolveAccountNumber(db) {
         console.warn("Could not read razorpayAccountNumber config:", cfgErr.message);
     }
 
-    const cfg = (functions.config().razorpay) || {};
+    const cfg = safeFunctionsConfig().razorpay || {};
     const accountNumber = configuredAccount || process.env.RAZORPAY_ACCOUNT_NUMBER || cfg.account || "";
 
     if (!accountNumber) {

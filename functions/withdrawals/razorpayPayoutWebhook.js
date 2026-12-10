@@ -22,12 +22,13 @@ const functions = require("firebase-functions/v1");
 const admin = require("firebase-admin");
 const crypto = require("crypto");
 const { refundWithdrawal } = require("./payoutHelpers");
+const { safeFunctionsConfig } = require("../utils/runtimeConfig");
 /* global Buffer */
 
 const db = admin.firestore();
 
 function getWebhookSecret() {
-    const cfg = (functions.config().razorpay) || {};
+    const cfg = safeFunctionsConfig().razorpay || {};
     return process.env.RAZORPAY_WEBHOOK_SECRET || cfg.webhook_secret || "";
 }
 

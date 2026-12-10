@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 
 import '../../core/constants/constants.dart';
+import '../../services/job_application_service.dart';
 
 typedef _Json = Map<String, dynamic>;
 typedef _JobsSnapshot = QuerySnapshot<_Json>;
@@ -32,10 +33,13 @@ class SelectedJob {
 /// Resolves to the job the user chose to apply for, or null if dismissed.
 Future<SelectedJob?> showJobBannerPopup(BuildContext context) async {
   try {
-    final available = await _openJobsQuery().limit(1).get();
+    final available = await _openJobsQuery().limit(20).get();
+    final hasOpenJob = available.docs.any(
+      (doc) => JobApplicationService.isJobOpenForApplication(doc.data()),
+    );
     if (!context.mounted ||
         ModalRoute.of(context)?.isCurrent != true ||
-        available.docs.isEmpty) {
+        !hasOpenJob) {
       return null;
     }
   } catch (error) {
@@ -165,7 +169,10 @@ class _JobBannerPopupState extends State<_JobBannerPopup> {
               );
             }
 
-            final jobs = snapshot.data?.docs ?? const [];
+            final jobs = (snapshot.data?.docs ?? const [])
+                .where((doc) =>
+                    JobApplicationService.isJobOpenForApplication(doc.data()))
+                .toList();
             if (jobs.isEmpty) {
               _syncAutoScroll(0);
               _dismissOnce();

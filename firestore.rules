@@ -39,8 +39,19 @@ service cloud.firestore {
       return hasAnyRole(['developer']);
     }
 
+    function hasUserDocRole(allowed) {
+      return isAuthenticated()
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('isActive', true) == true
+        && (
+          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('role', '') in allowed
+          || get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('roles', []).hasAny(allowed)
+        );
+    }
+
     function isSuperAdmin() {
-      return hasAnyRole(['admin', 'super_admin', 'developer']);
+      return hasAnyRole(['admin', 'super_admin', 'developer'])
+        || hasUserDocRole(['admin', 'super_admin', 'developer']);
     }
 
     function isTeamLeader() {

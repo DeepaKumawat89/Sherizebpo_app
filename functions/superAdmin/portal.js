@@ -19,11 +19,36 @@ async function requireSuperAdmin(request) {
   return { uid: request.auth.uid, email: request.auth.token.email || null };
 }
 
+const HIRING_ROLES = new Set(['admin', 'super_admin', 'developer', 'recruiter']);
+
+async function requireHiringAccess(request) {
+  if (!request.auth) throw new HttpsError('unauthenticated', 'Sign in is required.');
+  const user = await db.doc(`users/${request.auth.uid}`).get();
+  const data = user.exists ? (user.data() || {}) : null;
+  if (!data || data.isActive === false) {
+    throw new HttpsError('permission-denied', 'Authorized hiring access is required.');
+  }
+  const role = typeof data.role === 'string' ? data.role.trim().toLowerCase() : '';
+  const roles = Array.isArray(data.roles)
+    ? data.roles.map(value => String(value || '').trim().toLowerCase())
+    : [];
+  if (!HIRING_ROLES.has(role) && !roles.some(item => HIRING_ROLES.has(item))) {
+    throw new HttpsError('permission-denied', 'Authorized hiring access is required.');
+  }
+  return { uid: request.auth.uid, email: request.auth.token.email || null };
+}
+
 const clean = (value, max) => typeof value === 'string' ? value.trim().slice(0, max) : '';
 const audit = (action, clientId, actor, details = {}) => ({ action, targetType: 'client_kyc', targetId: clientId, actor, details, createdAt: FieldValue.serverTimestamp() });
 const COMPANY_DOCUMENTS = ['identity', 'address', 'company'];
 const INDIVIDUAL_DOCUMENTS = ['identity', 'address'];
 const ALLOWED_CONTENT_TYPES = ['application/pdf', 'image/jpeg', 'image/png'];
+const ALLOWED_RESUME_CONTENT_TYPES = [
+  'application/pdf',
+  'application/msword',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+];
+const ALLOWED_RESUME_EXTENSIONS = /\.(pdf|doc|docx)$/i;
 const COMPANY_PROFILE_FIELDS = ['firstName', 'lastName', 'dateOfBirth', 'gender', 'nationality', 'phone', 'addressLine1', 'city', 'state', 'postalCode', 'country', 'companyLegalName', 'companyType', 'registrationNumber', 'registeredAddress'];
 const INDIVIDUAL_PROFILE_FIELDS = ['firstName', 'lastName', 'dateOfBirth', 'gender', 'nationality', 'phone', 'email', 'addressLine1', 'city', 'state', 'postalCode', 'country'];
 const normalizeAccountType = value => String(value || '').trim().toLowerCase() === 'individual' ? 'individual' : 'company';
@@ -156,6 +181,85 @@ exports.getClientKycDocumentUrl = onCall({ invoker: 'public' }, async request =>
   }
   await db.collection('admin_audit_logs').add(audit(`client.kyc.document_${mode}ed`, clientId, actor, { submissionId, path }));
   return { url, contentType: metadata.contentType, name: filename, expiresInSeconds: 300 };
+});
+
+exports.getJobApplicationResumeUrl = onCall({ invoker: 'public' }, async request => {
+  const actor = await requireHiringAccess(request);
+  const applicationId = clean(request.data?.applicationId, 128);
+  const mode = request.data?.mode === 'download' ? 'download' : 'preview';
+  if (!applicationId || applicationId.includes('/') || applicationId.includes('..')) {
+    throw new HttpsError('invalid-argument', 'Invalid job application request.');
+  }
+
+  const snapshot = await db.doc(`job_applications/${applicationId}`).get();
+  if (!snapshot.exists) throw new HttpsError('not-found', 'The job application no longer exists.');
+  const application = snapshot.data() || {};
+  const path = clean(application.resumePath, 1024);
+  if (!path) {
+    throw new HttpsError('failed-precondition', 'No resume was uploaded for this application.');
+  }
+  const hasValidPrefix = path.startsWith('job_resumes/users/') || path.startsWith('job_resumes/public/');
+  if (
+    !hasValidPrefix ||
+    path.includes('..') ||
+    path.includes('\\') ||
+    path.includes('//') ||
+    path.includes('?') ||
+    path.includes('#') ||
+    /^https?:\/\//i.test(path) ||
+    !ALLOWED_RESUME_EXTENSIONS.test(path)
+  ) {
+    throw new HttpsError('permission-denied', 'This resume path is invalid or unauthorized.');
+  }
+
+  const file = bucket().file(path);
+  let metadata;
+  try {
+    [metadata] = await file.getMetadata();
+  } catch (error) {
+    if (error.code === 404) throw new HttpsError('not-found', 'The uploaded resume is missing from secure storage.');
+    console.error('Job application resume access failed', { applicationId, path, code: error.code, message: error.message });
+    throw new HttpsError('unavailable', 'Secure resume access is temporarily unavailable. Please try again.');
+  }
+
+  const contentType = String(metadata.contentType || '').toLowerCase();
+  if (!ALLOWED_RESUME_CONTENT_TYPES.includes(contentType)) {
+    throw new HttpsError('permission-denied', 'The stored resume failed file-type validation.');
+  }
+  if (metadata.metadata?.jobId && application.jobId && metadata.metadata.jobId !== application.jobId) {
+    throw new HttpsError('permission-denied', 'This resume does not belong to the selected application.');
+  }
+
+  const filename = clean(application.resumeFileName, 180).replace(/["\\\r\n]/g, '_') || path.split('/').pop() || 'resume';
+  let url;
+  try {
+    [url] = await file.getSignedUrl({
+      action: 'read',
+      expires: Date.now() + 5 * 60 * 1000,
+      responseType: metadata.contentType,
+      responseDisposition: `${mode === 'download' ? 'attachment' : 'inline'}; filename="${filename}"`,
+    });
+  } catch (error) {
+    console.error('Job application resume signed URL creation failed', { applicationId, path, code: error.code, message: error.message });
+    throw new HttpsError('unavailable', 'A secure resume link could not be created. Please try again.');
+  }
+
+  await db.collection('admin_audit_logs').add({
+    action: `job.application.resume_${mode}ed`,
+    targetType: 'job_application',
+    targetId: applicationId,
+    actor,
+    details: { jobId: application.jobId || null, path },
+    createdAt: FieldValue.serverTimestamp(),
+  });
+
+  return {
+    url,
+    contentType: metadata.contentType,
+    name: filename,
+    size: Number(metadata.size || application.resumeSize || 0),
+    expiresInSeconds: 300,
+  };
 });
 
 // Keep openings closed after their calendar expiration even when the admin portal is not open.

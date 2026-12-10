@@ -30,6 +30,7 @@ const axios = require("axios");
 const express = require("express");
 const cors = require("cors");
 const { URL } = require("node:url");
+const { safeFunctionsConfig } = require("./utils/runtimeConfig");
 const { parsePhonePool, selectPhoneNumber } = require("./exotel/phonePool");
 const { claimCallStart } = require("./voip/claimCallStart");
 const {
@@ -41,6 +42,7 @@ const {
 
 admin.initializeApp();
 const db = admin.firestore();
+const runtimeConfig = safeFunctionsConfig();
 
 // ─────────────────────────────────────────────────────────────────
 // SECTION 1: EXOTEL VOIP API (Express)
@@ -49,33 +51,33 @@ const db = admin.firestore();
 // ─── Exotel Configuration ─────────────────────────────────────
 const EXOTEL_SID =
     process.env.EXOTEL_SID ||
-    (functions.config().exotel && functions.config().exotel.sid) ||
+    (runtimeConfig.exotel && runtimeConfig.exotel.sid) ||
     "";
 const EXOTEL_API_KEY =
     process.env.EXOTEL_API_KEY ||
-    (functions.config().exotel && functions.config().exotel.api_key) ||
+    (runtimeConfig.exotel && runtimeConfig.exotel.api_key) ||
     "";
 const EXOTEL_API_TOKEN =
     process.env.EXOTEL_API_TOKEN ||
-    (functions.config().exotel && functions.config().exotel.api_token) ||
+    (runtimeConfig.exotel && runtimeConfig.exotel.api_token) ||
     "";
 const EXOTEL_PHONE_NUMBER =
     process.env.EXOTEL_PHONE_NUMBER ||
-    (functions.config().exotel && functions.config().exotel.phone_number) ||
+    (runtimeConfig.exotel && runtimeConfig.exotel.phone_number) ||
     "";
 const EXOTEL_PHONE_NUMBERS =
     process.env.EXOTEL_PHONE_NUMBERS ||
-    (functions.config().exotel && functions.config().exotel.phone_numbers) ||
+    (runtimeConfig.exotel && runtimeConfig.exotel.phone_numbers) ||
     "";
 const EXOTEL_PHONE_POOL = parsePhonePool(EXOTEL_PHONE_NUMBERS, EXOTEL_PHONE_NUMBER);
 const EXOTEL_SUBDOMAIN =
     process.env.EXOTEL_SUBDOMAIN ||
-    (functions.config().exotel && functions.config().exotel.subdomain) ||
+    (runtimeConfig.exotel && runtimeConfig.exotel.subdomain) ||
     "api.in.exotel.com";
 
 const WEBHOOK_BASE_URL =
     process.env.WEBHOOK_BASE_URL ||
-    (functions.config().app && functions.config().app.webhook_url) ||
+    (runtimeConfig.app && runtimeConfig.app.webhook_url) ||
     "";
 
 // Shared secret used to authenticate inbound VOIP webhooks (Exotel/Twilio).
@@ -85,7 +87,7 @@ const WEBHOOK_BASE_URL =
 // secret is provisioned.
 const WEBHOOK_SECRET =
     process.env.WEBHOOK_SECRET ||
-    (functions.config().app && functions.config().app.webhook_secret) ||
+    (runtimeConfig.app && runtimeConfig.app.webhook_secret) ||
     "";
 
 // Which telephony provider handles outbound calls: "exotel" (default) or
@@ -95,7 +97,7 @@ const WEBHOOK_SECRET =
 // so a single worker can be tested on Twilio while everyone else stays on Exotel.
 const CALL_PROVIDER =
     process.env.CALL_PROVIDER ||
-    (functions.config().app && functions.config().app.call_provider) ||
+    (runtimeConfig.app && runtimeConfig.app.call_provider) ||
     "exotel";
 
 // ─── Rate Limiting (shared across instances via Firestore) ──────
@@ -849,11 +851,13 @@ exports.updateRecordingBillingSettings = updateRecordingBillingSettings;
 const {
     manageClientKyc,
     getClientKycDocumentUrl,
+    getJobApplicationResumeUrl,
     expireJobOpenings,
 } = require("./superAdmin/portal");
 
 exports.manageClientKyc = manageClientKyc;
 exports.getClientKycDocumentUrl = getClientKycDocumentUrl;
+exports.getJobApplicationResumeUrl = getJobApplicationResumeUrl;
 exports.expireJobOpenings = expireJobOpenings;
 
 // ─────────────────────────────────────────────────────────────────

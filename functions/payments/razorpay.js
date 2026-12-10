@@ -3,10 +3,12 @@ const admin = require("firebase-admin");
 const Razorpay = require("razorpay");
 const crypto = require("crypto");
 const { generateUniqueFriendlyId } = require("../utils/friendlyId");
+const { safeFunctionsConfig } = require("../utils/runtimeConfig");
 
 // Fetching config from environment or Firebase config
-const razorpayKeyId = process.env.RAZORPAY_KEY_ID || (functions.config().razorpay && functions.config().razorpay.key_id) || "";
-const razorpayKeySecret = process.env.RAZORPAY_KEY_SECRET || (functions.config().razorpay && functions.config().razorpay.key_secret) || "";
+const runtimeConfig = safeFunctionsConfig();
+const razorpayKeyId = process.env.RAZORPAY_KEY_ID || (runtimeConfig.razorpay && runtimeConfig.razorpay.key_id) || "";
+const razorpayKeySecret = process.env.RAZORPAY_KEY_SECRET || (runtimeConfig.razorpay && runtimeConfig.razorpay.key_secret) || "";
 const isRazorpayConfigured = Boolean(razorpayKeyId && razorpayKeySecret);
 
 const razorpay = isRazorpayConfigured

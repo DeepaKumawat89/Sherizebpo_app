@@ -4,8 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 
 import '../../core/constants/constants.dart';
-import '../../core/utils/snackbar_utils.dart';
 import '../../routes.dart';
+import '../../services/job_application_service.dart';
+import 'public_jobs_screen.dart';
 
 typedef _Json = Map<String, dynamic>;
 typedef _JsonSnapshot = QuerySnapshot<_Json>;
@@ -79,23 +80,14 @@ class _ApplicantHomeScreenState extends State<ApplicantHomeScreen> {
     if (user == null || _applying.contains(jobId)) return;
     setState(() => _applying.add(jobId));
     try {
-      await _db.collection('job_applications').add({
-        'jobId': jobId,
-        'jobTitle': jobTitle,
-        'applicantUid': user.uid,
-        'applicantName': _name,
-        'applicantPhone': _phone,
-        'applicantEmail': _email,
-        'status': 'applied',
-        'createdAt': FieldValue.serverTimestamp(),
-      });
-      if (mounted) {
-        SnackBarUtils.showSuccess(
-          'Applied to "$jobTitle". We\'ll review your application.',
-        );
-      }
-    } catch (e) {
-      if (mounted) SnackBarUtils.showError('Could not apply: $e');
+      await showPublicJobApplicationSheet(
+        context,
+        jobId: jobId,
+        jobTitle: jobTitle,
+        initialName: _name,
+        initialPhone: _phone,
+        initialEmail: _email,
+      );
     } finally {
       if (mounted) setState(() => _applying.remove(jobId));
     }
@@ -187,7 +179,10 @@ class _ApplicantHomeScreenState extends State<ApplicantHomeScreen> {
           );
         }
 
-        final docs = snap.data?.docs ?? const [];
+        final docs = (snap.data?.docs ?? const [])
+            .where((doc) =>
+                JobApplicationService.isJobOpenForApplication(doc.data()))
+            .toList();
         if (docs.isEmpty) return const _EmptyJobs();
 
         return SliverPadding(

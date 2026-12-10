@@ -1,13 +1,15 @@
 const functions = require("firebase-functions/v1");
 const admin = require("firebase-admin");
 const nodemailer = require("nodemailer");
+const { safeFunctionsConfig } = require("../utils/runtimeConfig");
 
 // ─── Setup Nodemailer Transporter ─────────────────────────────
 // Gmail App Passwords display with spaces ("abcd efgh ijkl mnop") that are not
 // part of the secret; keeping them triggers 535 BadCredentials. Strip all
 // whitespace so the pasted app password authenticates.
-const SMTP_EMAIL = (functions.config().smtp?.email || process.env.SMTP_EMAIL || "").trim();
-const SMTP_PASSWORD = (functions.config().smtp?.password || process.env.SMTP_PASSWORD || "").replace(/\s+/g, "");
+const runtimeConfig = safeFunctionsConfig();
+const SMTP_EMAIL = (runtimeConfig.smtp?.email || process.env.SMTP_EMAIL || "").trim();
+const SMTP_PASSWORD = (runtimeConfig.smtp?.password || process.env.SMTP_PASSWORD || "").replace(/\s+/g, "");
 
 const mailTransport = nodemailer.createTransport({
     service: "gmail",

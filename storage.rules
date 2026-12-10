@@ -25,6 +25,18 @@ service firebase.storage {
       return hasStorageRole(['admin', 'super_admin', 'kyc_admin']);
     }
 
+    function isRecruiterOrAdminStorage() {
+      return hasStorageRole(['recruiter', 'admin', 'super_admin', 'developer']);
+    }
+
+    function isAllowedResumeContentType(contentType) {
+      return contentType in [
+        'application/pdf',
+        'application/msword',
+        'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+      ];
+    }
+
     // Cross-service read: the campaign doc's clientId must match the caller.
     function isCampaignOwnerStorage(campaignId) {
       return request.auth != null
@@ -107,6 +119,41 @@ service firebase.storage {
                    && request.auth.uid == userId
                    && request.resource.size < 10 * 1024 * 1024 // 10MB
                    && request.resource.contentType.matches('image/.*');
+    }
+
+    // Job Application Resumes: private to recruiters/admins for reading.
+    // Signed-in applicants upload to job_resumes/users/{userId}/{jobId}/{submissionId}/{fileName}.
+    // Public applicants upload to job_resumes/public/{jobId}/{submissionId}/{fileName}.
+    match /job_resumes/users/{userId}/{jobId}/{submissionId}/{fileName} {
+      allow read: if isRecruiterOrAdminStorage();
+      allow create: if request.auth != null
+        && request.auth.uid == userId
+        && request.resource.size > 0
+        && request.resource.size <= 5 * 1024 * 1024
+        && fileName.matches('.*\\.(pdf|doc|docx|PDF|DOC|DOCX)$')
+        && isAllowedResumeContentType(request.resource.contentType)
+        && request.resource.metadata.ownerUid == request.auth.uid
+        && request.resource.metadata.jobId == jobId
+        && request.resource.metadata.submissionId == submissionId
+        && request.resource.metadata.uploadToken is string
+        && request.resource.metadata.uploadToken.size() >= 16;
+      allow update: if false;
+      allow delete: if isRecruiterOrAdminStorage()
+        || (request.auth != null && request.auth.uid == userId);
+    }
+
+    match /job_resumes/public/{jobId}/{submissionId}/{fileName} {
+      allow read: if isRecruiterOrAdminStorage();
+      allow create: if request.resource.size > 0
+        && request.resource.size <= 5 * 1024 * 1024
+        && fileName.matches('.*\\.(pdf|doc|docx|PDF|DOC|DOCX)$')
+        && isAllowedResumeContentType(request.resource.contentType)
+        && request.resource.metadata.jobId == jobId
+        && request.resource.metadata.submissionId == submissionId
+        && request.resource.metadata.uploadToken is string
+        && request.resource.metadata.uploadToken.size() >= 16;
+      allow update: if false;
+      allow delete: if isRecruiterOrAdminStorage();
     }
 
     // Fail closed default
