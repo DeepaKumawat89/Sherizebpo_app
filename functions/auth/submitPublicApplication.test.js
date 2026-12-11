@@ -9,12 +9,13 @@ jest.mock("nodemailer", () => ({
 const mockFiles = new Map();
 const mockDocs = new Map();
 
-function makeDocSnapshot(id, data) {
+function makeDocSnapshot(path, data) {
+    const id = path.split("/").pop();
     return {
         id,
         exists: data !== undefined,
         data: () => (data ? JSON.parse(JSON.stringify(data)) : undefined),
-        ref: makeDocRef(id),
+        ref: makeDocRef(path),
     };
 }
 
@@ -22,7 +23,7 @@ function makeDocRef(path) {
     return {
         id: path.split("/").pop(),
         path,
-        get: jest.fn(async () => makeDocSnapshot(path.split("/").pop(), mockDocs.get(path))),
+        get: jest.fn(async () => makeDocSnapshot(path, mockDocs.get(path))),
         set: jest.fn(async (data) => {
             mockDocs.set(path, JSON.parse(JSON.stringify(data)));
         }),
@@ -70,7 +71,7 @@ function makeQuery(collectionName, filters = [], limitCount = null) {
                 if (!path.startsWith(prefix)) continue;
                 const ok = filters.every((f) => f.op === "==" && data[f.field] === f.value);
                 if (ok) {
-                    matches.push(makeDocSnapshot(path.split("/").pop(), data));
+                    matches.push(makeDocSnapshot(path, data));
                 }
             }
             if (typeof limitCount === "number") {
@@ -243,28 +244,48 @@ describe("submitPublicApplication", () => {
             id: validSubmissionId,
             success: true,
             emailStatus: "sent",
+            hrEmailStatus: "sent",
             deduplicated: false,
         });
-        expect(mockMailSend).toHaveBeenCalledTimes(1);
+        expect(mockMailSend).toHaveBeenCalledTimes(2);
         expect(mockMailSend.mock.calls[0][0]).toMatchObject({
+            from: "hr@sherize.in",
             to: "asha@example.com",
+            replyTo: "hr@sherize.in",
             subject: "Application received – Telecaller Associate | Sherize",
         });
         expect(mockMailSend.mock.calls[0][0].attachments).toBeUndefined();
 
+        expect(mockMailSend.mock.calls[1][0]).toMatchObject({
+            from: "hr@sherize.in",
+            to: "hr@sherize.in",
+            replyTo: "asha@example.com",
+            subject: "New Job Application – Telecaller Associate (Asha Rao)",
+        });
+        expect(mockMailSend.mock.calls[1][0].text).toContain("Telecaller Associate");
+        expect(mockMailSend.mock.calls[1][0].text).toContain("Asha Rao");
+        expect(mockMailSend.mock.calls[1][0].text).toContain("asha@example.com");
+        expect(mockMailSend.mock.calls[1][0].text).toContain("9876543210");
+        expect(mockMailSend.mock.calls[1][0].text).toContain(validSubmissionId);
+        expect(mockMailSend.mock.calls[1][0].text).not.toContain("job_resumes");
+        expect(mockMailSend.mock.calls[1][0].html).not.toContain("job_resumes");
+        expect(mockMailSend.mock.calls[1][0].attachments).toBeUndefined();
+
         const saved = mockDocs.get(`job_applications/${validSubmissionId}`);
         expect(saved.resumePath).toBe(publicResumePath);
         expect(saved.confirmationEmail.status).toBe("sent");
+        expect(saved.hrNotificationEmail.status).toBe("sent");
 
-        // Safe retry with the same submissionId does not duplicate doc or email
+        // Safe retry with the same submissionId does not duplicate doc or either email
         const retry = await submitPublicApplication(payload, { auth: null });
         expect(retry).toMatchObject({
             id: validSubmissionId,
             success: true,
             emailStatus: "sent",
+            hrEmailStatus: "sent",
             deduplicated: true,
         });
-        expect(mockMailSend).toHaveBeenCalledTimes(1);
+        expect(mockMailSend).toHaveBeenCalledTimes(2);
     });
 
     test("rejects expired application deadline and cleans up uploaded resume", async () => {
@@ -332,8 +353,11 @@ describe("submitPublicApplication", () => {
 
         expect(res.success).toBe(true);
         expect(res.emailStatus).toBe("failed");
+        expect(res.hrEmailStatus).toBe("sent");
         expect(typeof res.retryToken).toBe("string");
-        expect(mockDocs.get(`job_applications/${validSubmissionId}`).confirmationEmail.status).toBe("failed");
+        const savedAfterFirstAttempt = mockDocs.get(`job_applications/${validSubmissionId}`);
+        expect(savedAfterFirstAttempt.confirmationEmail.status).toBe("failed");
+        expect(savedAfterFirstAttempt.hrNotificationEmail.status).toBe("sent");
 
         mockMailSend.mockResolvedValueOnce({ messageId: "<msg-retry@sherize.in>" });
         const retryRes = await submitPublicApplication(
@@ -350,7 +374,49 @@ describe("submitPublicApplication", () => {
             success: true,
             emailStatus: "sent",
         });
-        expect(mockMailSend).toHaveBeenCalledTimes(2);
+        expect(mockMailSend).toHaveBeenCalledTimes(3);
+    });
+
+    test("keeps saved application when HR notification fails and retries only HR on submission retry", async () => {
+        mockMailSend
+            .mockResolvedValueOnce({ messageId: "<msg-candidate@sherize.in>" })
+            .mockRejectedValueOnce(new Error("HR mailbox temporary failure"));
+
+        const payload = {
+            flowVersion: 2,
+            jobId: "job-1",
+            name: "Asha Rao",
+            phone: "9876543210",
+            email: "asha@example.com",
+            submissionId: validSubmissionId,
+            uploadToken: validUploadToken,
+            resumePath: publicResumePath,
+        };
+
+        const first = await submitPublicApplication(payload, { auth: null });
+        expect(first).toMatchObject({
+            id: validSubmissionId,
+            success: true,
+            emailStatus: "sent",
+            hrEmailStatus: "failed",
+            deduplicated: false,
+        });
+
+        const saved = mockDocs.get(`job_applications/${validSubmissionId}`);
+        expect(saved.confirmationEmail.status).toBe("sent");
+        expect(saved.hrNotificationEmail.status).toBe("failed");
+
+        mockMailSend.mockResolvedValueOnce({ messageId: "<msg-hr-retry@sherize.in>" });
+        const retry = await submitPublicApplication(payload, { auth: null });
+        expect(retry).toMatchObject({
+            id: validSubmissionId,
+            success: true,
+            emailStatus: "sent",
+            hrEmailStatus: "sent",
+            deduplicated: true,
+        });
+        expect(mockMailSend).toHaveBeenCalledTimes(3);
+        expect(mockMailSend.mock.calls[2][0].to).toBe("hr@sherize.in");
     });
 
     test("preserves legacy app version submissions without resume", async () => {
@@ -368,8 +434,15 @@ describe("submitPublicApplication", () => {
         expect(res).toMatchObject({
             success: true,
             emailStatus: "skipped",
+            hrEmailStatus: "sent",
         });
-        expect(mockMailSend).not.toHaveBeenCalled();
+        expect(mockMailSend).toHaveBeenCalledTimes(1);
+        expect(mockMailSend.mock.calls[0][0]).toMatchObject({
+            from: "hr@sherize.in",
+            to: "hr@sherize.in",
+            subject: "New Job Application – Telecaller Associate (Legacy User)",
+        });
+        expect(mockMailSend.mock.calls[0][0].replyTo).toBeUndefined();
     });
 
     test("validates authenticated applicant ownership and cleans up invalid file signatures", async () => {

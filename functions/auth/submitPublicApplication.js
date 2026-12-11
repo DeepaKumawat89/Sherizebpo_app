@@ -20,8 +20,10 @@ const nodemailer = require("nodemailer");
 const crypto = require("crypto");
 const { Buffer } = require("buffer");
 const { renderApplicationConfirmationEmail } = require("../templates/applicationConfirmationTemplate");
+const { renderHrApplicationNotificationEmail } = require("../templates/hrApplicationNotificationTemplate");
 
 const REGION = "us-central1";
+const HR_NOTIFICATION_EMAIL = "hr@sherize.in";
 const MAX_RESUME_BYTES = 5 * 1024 * 1024; // 5 MB
 const EMAIL_SEND_LOCK_TTL_MS = 60 * 1000;
 const RECRUITMENT_SMTP_SECRETS = [
@@ -260,6 +262,14 @@ async function verifyOwnedStorageResume({ bucket, resumePath, uid, jobId, submis
     };
 }
 
+function resolveRecruitmentFromAddress(configuredFrom) {
+    const trimmed = String(configuredFrom || "").trim();
+    if (trimmed.toLowerCase().includes(HR_NOTIFICATION_EMAIL)) {
+        return trimmed;
+    }
+    return HR_NOTIFICATION_EMAIL;
+}
+
 function createRecruitmentTransporter() {
     const host = (process.env.APPLICATION_SMTP_HOST || "").trim();
     const port = Number((process.env.APPLICATION_SMTP_PORT || "587").trim()) || 587;
@@ -268,7 +278,7 @@ function createRecruitmentTransporter() {
     const pass = host.toLowerCase().includes("gmail")
         ? rawPass.replace(/\s+/g, "")
         : rawPass.trim();
-    const from = (process.env.APPLICATION_SMTP_FROM || "").trim() || user;
+    const from = resolveRecruitmentFromAddress(process.env.APPLICATION_SMTP_FROM);
 
     if (!host || !port || !user || !pass || !from) {
         return { error: "Recruitment email service is not configured." };
@@ -298,7 +308,7 @@ async function resolveCompanyName(db, jobData = {}) {
     return "Sherize";
 }
 
-async function deliverConfirmationEmail({ db, applicationRef, retryTokenToPersist = null }) {
+async function deliverConfirmationEmail({ db, applicationRef, retryTokenToPersist = null, transportResult = null }) {
     const claimResult = await db.runTransaction(async (txn) => {
         const snap = await txn.get(applicationRef);
         if (!snap.exists) {
@@ -347,7 +357,7 @@ async function deliverConfirmationEmail({ db, applicationRef, retryTokenToPersis
     }
 
     const { app, to } = claimResult;
-    const { transporter, from, error: configError } = createRecruitmentTransporter();
+    const { transporter, from, error: configError } = transportResult || createRecruitmentTransporter();
 
     if (configError || !transporter) {
         console.error("submitPublicApplication recruitment SMTP config missing.");
@@ -372,6 +382,7 @@ async function deliverConfirmationEmail({ db, applicationRef, retryTokenToPersis
         const info = await transporter.sendMail({
             from,
             to,
+            replyTo: HR_NOTIFICATION_EMAIL,
             subject: rendered.subject,
             text: rendered.text,
             html: rendered.html,
@@ -403,6 +414,106 @@ async function deliverConfirmationEmail({ db, applicationRef, retryTokenToPersis
             emailStatus: "failed",
             emailError: "Your application was received, but we couldn't send the confirmation email yet.",
         };
+    }
+}
+
+async function deliverHrNotificationEmail({ db, applicationRef, applicationId, transportResult = null }) {
+    const claimResult = await db.runTransaction(async (txn) => {
+        const snap = await txn.get(applicationRef);
+        if (!snap.exists) {
+            throw new functions.https.HttpsError("not-found", "Application not found.");
+        }
+        const app = snap.data() || {};
+        const hrState = app.hrNotificationEmail || {};
+
+        if (hrState.status === "sent") {
+            return { action: "already_sent", app };
+        }
+
+        const lastAttemptMs = hrState.lastAttemptAt && typeof hrState.lastAttemptAt.toMillis === "function"
+            ? hrState.lastAttemptAt.toMillis()
+            : 0;
+        if (hrState.status === "sending" && lastAttemptMs && Date.now() - lastAttemptMs < EMAIL_SEND_LOCK_TTL_MS) {
+            return { action: "in_flight", app };
+        }
+
+        txn.update(applicationRef, {
+            "hrNotificationEmail.status": "sending",
+            "hrNotificationEmail.to": HR_NOTIFICATION_EMAIL,
+            "hrNotificationEmail.attempts": admin.firestore.FieldValue.increment(1),
+            "hrNotificationEmail.lastAttemptAt": admin.firestore.FieldValue.serverTimestamp(),
+            updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+        });
+        return { action: "send", app };
+    });
+
+    if (claimResult.action === "already_sent") {
+        return { hrEmailStatus: "sent", alreadySent: true };
+    }
+    if (claimResult.action === "in_flight") {
+        return { hrEmailStatus: "pending" };
+    }
+
+    const { app } = claimResult;
+    const { transporter, from, error: configError } = transportResult || createRecruitmentTransporter();
+
+    if (configError || !transporter) {
+        console.error("submitPublicApplication HR SMTP config missing.");
+        await applicationRef.update({
+            "hrNotificationEmail.status": "failed",
+            "hrNotificationEmail.lastError": configError || "Recruitment email service is not configured.",
+            updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+        }).catch(() => {});
+        return { hrEmailStatus: "failed" };
+    }
+
+    const candidateEmail = String(app.applicantEmail || "")
+        .replace(/[\r\n]+/g, "")
+        .trim()
+        .toLowerCase();
+
+    const rendered = renderHrApplicationNotificationEmail({
+        applicationId: applicationId || applicationRef.id,
+        jobTitle: app.jobTitle,
+        companyName: app.companyName || "Sherize",
+        candidateName: app.applicantName,
+        candidateEmail,
+        candidatePhone: app.applicantPhone,
+        hasResume: Boolean(app.resumePath),
+    });
+
+    try {
+        const info = await transporter.sendMail({
+            from,
+            to: HR_NOTIFICATION_EMAIL,
+            ...(EMAIL_PATTERN.test(candidateEmail) ? { replyTo: candidateEmail } : {}),
+            subject: rendered.subject,
+            text: rendered.text,
+            html: rendered.html,
+        });
+
+        await applicationRef.update({
+            "hrNotificationEmail.status": "sent",
+            "hrNotificationEmail.sentAt": admin.firestore.FieldValue.serverTimestamp(),
+            "hrNotificationEmail.lastError": null,
+            "hrNotificationEmail.messageId": info?.messageId || null,
+            updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+        }).catch(() => {});
+
+        return { hrEmailStatus: "sent" };
+    } catch (err) {
+        console.error("submitPublicApplication HR notification email error:", {
+            code: err?.code,
+            responseCode: err?.responseCode,
+            command: err?.command,
+        });
+        await applicationRef.update({
+            "hrNotificationEmail.status": "failed",
+            "hrNotificationEmail.lastError": "HR notification email delivery failed.",
+            updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+        }).catch(() => {});
+
+        return { hrEmailStatus: "failed" };
     }
 }
 
@@ -675,6 +786,7 @@ exports.submitPublicApplication = functions
                             applicationId: existingDoc.id,
                             deduplicated: true,
                             existingEmailStatus: existingData.confirmationEmail?.status || "skipped",
+                            existingHrEmailStatus: existingData.hrNotificationEmail?.status || "pending",
                         };
                     }
                     throw new functions.https.HttpsError(
@@ -729,6 +841,15 @@ exports.submitPublicApplication = functions
                               to: "",
                               attempts: 0,
                           },
+                    hrNotificationEmail: {
+                        status: "pending",
+                        to: HR_NOTIFICATION_EMAIL,
+                        attempts: 0,
+                        lastAttemptAt: null,
+                        sentAt: null,
+                        lastError: null,
+                        messageId: null,
+                    },
                     ...(generatedRetryToken ? { emailRetryTokenHash: sha256(generatedRetryToken) } : {}),
                 };
 
@@ -738,6 +859,7 @@ exports.submitPublicApplication = functions
                     applicationId: newRef.id,
                     deduplicated: false,
                     existingEmailStatus: email ? "pending" : "skipped",
+                    existingHrEmailStatus: "pending",
                 };
             });
         } catch (err) {
@@ -745,35 +867,65 @@ exports.submitPublicApplication = functions
             throw err;
         }
 
-        // ── Confirmation Email (non-blocking for saved app) ──────
+        // ── Recruitment Emails (independent, non-blocking for saved app) ──
+        let cachedTransport = null;
+        const getTransportResult = () => {
+            if (!cachedTransport) {
+                cachedTransport = createRecruitmentTransporter();
+            }
+            return cachedTransport;
+        };
+
+        let emailOutcome;
         if (!email) {
-            return {
-                id: txResult.applicationId,
-                success: true,
-                emailStatus: "skipped",
-                deduplicated: txResult.deduplicated,
-            };
+            emailOutcome = { emailStatus: "skipped" };
+        } else if (txResult.deduplicated && txResult.existingEmailStatus === "sent") {
+            emailOutcome = { emailStatus: "sent" };
+        } else {
+            try {
+                emailOutcome = await deliverConfirmationEmail({
+                    db,
+                    applicationRef: txResult.applicationRef,
+                    retryTokenToPersist: txResult.deduplicated ? generatedRetryToken : null,
+                    transportResult: getTransportResult(),
+                });
+            } catch (err) {
+                console.error("submitPublicApplication confirmation email dispatch error:", {
+                    code: err?.code,
+                    message: err?.message,
+                });
+                emailOutcome = {
+                    emailStatus: "failed",
+                    emailError: "Your application was received, but we couldn't send the confirmation email yet.",
+                };
+            }
         }
 
-        if (txResult.deduplicated && txResult.existingEmailStatus === "sent") {
-            return {
-                id: txResult.applicationId,
-                success: true,
-                emailStatus: "sent",
-                deduplicated: true,
-            };
+        let hrEmailOutcome;
+        if (txResult.deduplicated && txResult.existingHrEmailStatus === "sent") {
+            hrEmailOutcome = { hrEmailStatus: "sent" };
+        } else {
+            try {
+                hrEmailOutcome = await deliverHrNotificationEmail({
+                    db,
+                    applicationRef: txResult.applicationRef,
+                    applicationId: txResult.applicationId,
+                    transportResult: getTransportResult(),
+                });
+            } catch (err) {
+                console.error("submitPublicApplication HR notification dispatch error:", {
+                    code: err?.code,
+                    message: err?.message,
+                });
+                hrEmailOutcome = { hrEmailStatus: "failed" };
+            }
         }
-
-        const emailOutcome = await deliverConfirmationEmail({
-            db,
-            applicationRef: txResult.applicationRef,
-            retryTokenToPersist: txResult.deduplicated ? generatedRetryToken : null,
-        });
 
         return {
             id: txResult.applicationId,
             success: true,
             emailStatus: emailOutcome.emailStatus,
+            hrEmailStatus: hrEmailOutcome.hrEmailStatus,
             deduplicated: txResult.deduplicated,
             ...(emailOutcome.emailError ? { emailError: emailOutcome.emailError } : {}),
             ...(emailOutcome.emailStatus === "failed" ? { retryToken: generatedRetryToken } : {}),
