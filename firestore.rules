@@ -165,10 +165,15 @@ service cloud.firestore {
 
       // Users can create their own document on first login
       // Super admins can create documents for any user (e.g. creating admin accounts)
-      allow create: if (isOwner(userId)
-        && (!('role' in request.resource.data) || request.resource.data.role == 'worker')
-        && (!('roles' in request.resource.data) || request.resource.data.roles.hasOnly(['worker'])))
-        || isSuperAdmin();
+      allow create: if ((isOwner(userId)
+          && (!('role' in request.resource.data) || request.resource.data.role == 'worker')
+          && (!('roles' in request.resource.data) || request.resource.data.roles.hasOnly(['worker'])))
+        || isSuperAdmin())
+        && !request.resource.data.keys().hasAny([
+          'employeeId', 'workerId', 'systemWorkerId', 'kyc_status',
+          'kycReviewedAt', 'kycReviewedBy'
+        ])
+        && request.resource.data.get('kycStatus', 'pending') == 'pending';
 
       // Users can update their own doc BUT cannot modify protected fields.
       // Protected: money fields (earnings, walletBalance, totalEarnings,
@@ -181,7 +186,8 @@ service cloud.firestore {
         && !request.resource.data.diff(resource.data).affectedKeys()
           .hasAny(['earnings', 'walletBalance', 'totalEarnings', 'completedTasks', 'completed_tasks', 'lockedBalance',
                    'emailVerified', 'emailVerifiedAt', 'role', 'roles', 'uid', 'teamLeaderId', 'workerId',
-                   'employeeId', 'isActive', 'onboardingStatus', 'kycStatus', 'kyc_status']);
+                   'employeeId', 'systemWorkerId', 'isActive', 'onboardingStatus', 'kycStatus', 'kyc_status',
+                   'kycReviewedAt', 'kycReviewedBy']);
 
       // Workers may submit KYC evidence and move only to pending review.
       allow update: if isOwner(userId)
@@ -189,17 +195,22 @@ service cloud.firestore {
           .hasOnly(['profileImageUrl', 'aadhaarUrl', 'panUrl', 'kycStatus', 'submittedAt'])
         && request.resource.data.kycStatus == 'pending';
 
-      // Admins manage users (KYC, role, status, rating) but NOT money fields.
-      // All wallet/earnings mutations go through Cloud Functions (Admin SDK),
+      // Admins manage ordinary profile/status fields, but KYC decisions,
+      // Employee IDs and money fields go through Cloud Functions (Admin SDK).
       // so no client — not even an admin — may write them directly.
       allow update: if isAdmin() && !isSuperAdmin()
         && !request.resource.data.diff(resource.data).affectedKeys()
-          .hasAny(['earnings', 'walletBalance', 'totalEarnings', 'lockedBalance', 'uid', 'role', 'roles']);
+          .hasAny(['earnings', 'walletBalance', 'totalEarnings', 'lockedBalance', 'uid', 'role', 'roles',
+                   'employeeId', 'workerId', 'systemWorkerId', 'kycStatus', 'kyc_status',
+                   'kycReviewedAt', 'kycReviewedBy']);
 
-      // Only platform admins may change role assignments.
+      // Only platform admins may change role assignments. Employee identity
+      // and KYC decisions still remain server-owned for these callers.
       allow update: if isSuperAdmin()
         && !request.resource.data.diff(resource.data).affectedKeys()
-          .hasAny(['earnings', 'walletBalance', 'totalEarnings', 'lockedBalance', 'uid']);
+          .hasAny(['earnings', 'walletBalance', 'totalEarnings', 'lockedBalance', 'uid',
+                   'employeeId', 'workerId', 'systemWorkerId', 'kycStatus', 'kyc_status',
+                   'kycReviewedAt', 'kycReviewedBy']);
 
       // Account deletion: owner or admin
       allow delete: if isOwner(userId) || isAdmin();

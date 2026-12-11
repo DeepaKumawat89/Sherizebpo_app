@@ -918,6 +918,9 @@ exports.createEmployeeAccount = createEmployeeAccount;
 const { ensureEmployeeId } = require("./auth/ensureEmployeeId");
 exports.ensureEmployeeId = ensureEmployeeId;
 
+const { reviewEmployeeKyc } = require("./auth/reviewEmployeeKyc");
+exports.reviewEmployeeKyc = reviewEmployeeKyc;
+
 const { hireWorker } = require("./auth/hireWorker");
 exports.hireWorker = hireWorker;
 

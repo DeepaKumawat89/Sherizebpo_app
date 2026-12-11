@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_auth/firebase_auth.dart';
+import 'package:cloud_functions/cloud_functions.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../core/constants/constants.dart';
@@ -52,10 +52,12 @@ class _AdminKycScreenState extends State<AdminKycScreen> {
  
     setState(() => _processingIds.add(id));
     try {
-      await FirebaseFirestore.instance.collection('users').doc(id).update({
-        'kycStatus': newStatus,
-        'kycReviewedAt': FieldValue.serverTimestamp(),
-        'kycReviewedBy': FirebaseAuth.instance.currentUser?.uid,
+      final data = doc.data() as Map<String, dynamic>? ?? const {};
+      await FirebaseFunctions.instance.httpsCallable('reviewEmployeeKyc').call({
+        'userId': id,
+        'decision': newStatus,
+        'expectedStatus':
+            (data['kycStatus'] ?? data['kyc_status'] ?? 'pending').toString(),
       });
       if (!mounted) return;
       if (newStatus == 'approved') {

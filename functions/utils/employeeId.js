@@ -41,8 +41,14 @@ function reservationDocumentId(employeeId) {
  * `ownerKey` must be stable across retries (normally the Firebase Auth uid).
  * When `userRef` is supplied, a newly allocated ID is assigned to that profile
  * in the same transaction. Existing profile IDs are returned unchanged.
+ * `validateUser` and `userUpdate` let a trusted caller validate and update the
+ * same profile atomically with the reservation (used by KYC approval).
  */
-async function allocateEmployeeId(db, ownerKey, { userRef = null } = {}) {
+async function allocateEmployeeId(
+    db,
+    ownerKey,
+    { userRef = null, validateUser = null, userUpdate = null } = {}
+) {
     const normalizedOwnerKey = String(ownerKey || "").trim();
     if (!normalizedOwnerKey) throw new Error("An Employee ID allocation owner is required.");
 
@@ -58,8 +64,11 @@ async function allocateEmployeeId(db, ownerKey, { userRef = null } = {}) {
                 : "";
 
             const userSnap = userRef ? await transaction.get(userRef) : null;
+            if (validateUser) validateUser(userSnap);
             const profileId = userSnap?.exists ? existingEmployeeId(userSnap.data()) : "";
-            const employeeId = allocatedId || profileId || candidate;
+            // A profile ID always wins over an allocation document so a legacy
+            // or manually restored ID is never replaced during a retry.
+            const employeeId = profileId || allocatedId || candidate;
             const reservationRef = db.collection("employee_id_reservations")
                 .doc(reservationDocumentId(employeeId));
             const reservationSnap = await transaction.get(reservationRef);
@@ -88,8 +97,17 @@ async function allocateEmployeeId(db, ownerKey, { userRef = null } = {}) {
             }
             transaction.set(allocationRef, { employeeId, ownerId }, { merge: true });
 
-            if (userRef && !profileId) {
-                transaction.set(userRef, { employeeId, workerId: employeeId }, { merge: true });
+            if (userRef) {
+                const additionalUpdate = typeof userUpdate === "function"
+                    ? userUpdate(userSnap, employeeId)
+                    : userUpdate;
+                const profileUpdate = {
+                    ...(!profileId ? { employeeId, workerId: employeeId } : {}),
+                    ...(additionalUpdate || {}),
+                };
+                if (Object.keys(profileUpdate).length > 0) {
+                    transaction.set(userRef, profileUpdate, { merge: true });
+                }
             }
             return employeeId;
         });

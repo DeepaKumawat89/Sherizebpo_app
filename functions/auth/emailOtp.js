@@ -3,7 +3,6 @@ const admin = require("firebase-admin");
 const nodemailer = require("nodemailer");
 const cors = require("cors")({ origin: true });
 const crypto = require("crypto");
-const { allocateEmployeeId } = require("../utils/employeeId");
 
 // ─── Setup Nodemailer Transporter ─────────────────────────────
 // Credentials come from function-scoped Secret Manager values
@@ -214,17 +213,6 @@ exports.verifyEmailOtp = functions.https.onCall(async (data, context) => {
             }
             
             const userRef = admin.firestore().collection("users").doc(uid);
-            const employeeId = await allocateEmployeeId(
-                admin.firestore(),
-                `user:${uid}`,
-                { userRef }
-            );
-            if (!employeeId) {
-                throw new functions.https.HttpsError(
-                    "resource-exhausted",
-                    "No Employee IDs are currently available. Try again."
-                );
-            }
 
             await userRef.set(
                 {
