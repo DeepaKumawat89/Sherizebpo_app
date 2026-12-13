@@ -10,6 +10,7 @@ if (getApps().length === 0) initializeApp();
 const db = getFirestore();
 const emulatorConfig = process.env.FIREBASE_STORAGE_EMULATOR_HOST ? JSON.parse(process.env.FIREBASE_CONFIG || '{}') : {};
 const STORAGE_BUCKET = emulatorConfig.storageBucket || 'sherize-bpo.firebasestorage.app';
+const JOB_RESUME_FUNCTION_REGION = 'us-central1';
 const bucket = () => getStorage().bucket(STORAGE_BUCKET);
 
 async function requireSuperAdmin(request) {
@@ -183,8 +184,18 @@ exports.getClientKycDocumentUrl = onCall({ invoker: 'public' }, async request =>
   return { url, contentType: metadata.contentType, name: filename, expiresInSeconds: 300 };
 });
 
-exports.getJobApplicationResumeUrl = onCall({ invoker: 'public' }, async request => {
-  const actor = await requireHiringAccess(request);
+exports.getJobApplicationResumeUrl = onCall({ invoker: 'public', region: JOB_RESUME_FUNCTION_REGION }, async request => {
+  let actor;
+  try {
+    actor = await requireHiringAccess(request);
+  } catch (error) {
+    console.warn('Job application resume authorization failed', {
+      authenticated: Boolean(request.auth),
+      code: error.code || 'unknown',
+      message: error.message || String(error),
+    });
+    throw error;
+  }
   const applicationId = clean(request.data?.applicationId, 128);
   const mode = request.data?.mode === 'download' ? 'download' : 'preview';
   if (!applicationId || applicationId.includes('/') || applicationId.includes('..')) {
@@ -218,7 +229,13 @@ exports.getJobApplicationResumeUrl = onCall({ invoker: 'public' }, async request
     [metadata] = await file.getMetadata();
   } catch (error) {
     if (error.code === 404) throw new HttpsError('not-found', 'The uploaded resume is missing from secure storage.');
-    console.error('Job application resume access failed', { applicationId, path, code: error.code, message: error.message });
+    console.error('Job application resume Storage metadata lookup failed', {
+      applicationId,
+      projectId: process.env.GCLOUD_PROJECT || process.env.GOOGLE_CLOUD_PROJECT || null,
+      bucket: STORAGE_BUCKET,
+      code: error.code || 'unknown',
+      message: error.message || String(error),
+    });
     throw new HttpsError('unavailable', 'Secure resume access is temporarily unavailable. Please try again.');
   }
 
@@ -240,7 +257,13 @@ exports.getJobApplicationResumeUrl = onCall({ invoker: 'public' }, async request
       responseDisposition: `${mode === 'download' ? 'attachment' : 'inline'}; filename="${filename}"`,
     });
   } catch (error) {
-    console.error('Job application resume signed URL creation failed', { applicationId, path, code: error.code, message: error.message });
+    console.error('Job application resume signed URL creation failed', {
+      applicationId,
+      projectId: process.env.GCLOUD_PROJECT || process.env.GOOGLE_CLOUD_PROJECT || null,
+      bucket: STORAGE_BUCKET,
+      code: error.code || 'unknown',
+      message: error.message || String(error),
+    });
     throw new HttpsError('unavailable', 'A secure resume link could not be created. Please try again.');
   }
 
