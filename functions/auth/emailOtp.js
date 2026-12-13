@@ -1,7 +1,6 @@
 const functions = require("firebase-functions/v1");
 const admin = require("firebase-admin");
 const nodemailer = require("nodemailer");
-const cors = require("cors")({ origin: true });
 const crypto = require("crypto");
 
 // ─── Setup Nodemailer Transporter ─────────────────────────────
@@ -26,6 +25,128 @@ const mailTransport = nodemailer.createTransport({
 // A helper function to generate a 6-digit number string
 function generateOTP() {
     return Math.floor(100000 + Math.random() * 900000).toString();
+}
+
+function buildEmailVerificationHtml(otp) {
+    const safeOtp = String(otp || "").replace(/[^0-9]/g, "");
+    return `<!DOCTYPE html>
+<html lang="en" xmlns="http://www.w3.org/1999/xhtml" xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="x-apple-disable-message-reformatting">
+    <meta name="format-detection" content="telephone=no, date=no, address=no, email=no">
+    <title>Your Email Verification Code</title>
+    <!--[if gte mso 9]>
+    <xml>
+        <o:OfficeDocumentSettings>
+            <o:AllowPNG/>
+            <o:PixelsPerInch>96</o:PixelsPerInch>
+        </o:OfficeDocumentSettings>
+    </xml>
+    <![endif]-->
+    <style type="text/css">
+        body, table, td, a { -webkit-text-size-adjust: 100%; -ms-text-size-adjust: 100%; }
+        table, td { mso-table-lspace: 0pt; mso-table-rspace: 0pt; }
+        body { margin: 0 !important; padding: 0 !important; width: 100% !important; background-color: #F3F4F6; }
+        a[x-apple-data-detectors] { color: inherit !important; text-decoration: none !important; font-size: inherit !important; font-family: inherit !important; font-weight: inherit !important; line-height: inherit !important; }
+        @media only screen and (max-width: 600px) {
+            .email-wrapper { padding: 16px 10px !important; }
+            .email-card { width: 100% !important; max-width: 100% !important; border-radius: 12px !important; }
+            .header-cell { padding: 26px 20px !important; }
+            .body-cell { padding: 26px 20px !important; }
+            .footer-cell { padding: 16px 20px !important; }
+            .otp-pill { font-size: 26px !important; letter-spacing: 6px !important; padding: 14px 22px 14px 28px !important; }
+        }
+    </style>
+</head>
+<body style="margin: 0; padding: 0; background-color: #F3F4F6; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, Helvetica, sans-serif;">
+    <div style="display: none; font-size: 1px; line-height: 1px; max-height: 0px; max-width: 0px; opacity: 0; overflow: hidden; mso-hide: all;">
+        Use the following 6-digit code to verify your email address on SheRize BPO. This code expires in 5 minutes.
+    </div>
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width: 100%; background-color: #F3F4F6; margin: 0; padding: 0;">
+        <tr>
+            <td align="center" class="email-wrapper" style="padding: 32px 16px;">
+                <!--[if mso]>
+                <table role="presentation" width="560" align="center" cellpadding="0" cellspacing="0" border="0">
+                    <tr>
+                        <td>
+                <![endif]-->
+                <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" class="email-card" style="width: 100%; max-width: 560px; margin: 0 auto; background-color: #FFFFFF; border-radius: 14px; overflow: hidden; border: 1px solid #E5E7EB;">
+                    <tr>
+                        <td align="left" bgcolor="#4F46E5" style="background-color: #4F46E5; background-image: linear-gradient(135deg, #4338CA 0%, #4F46E5 50%, #2563EB 100%); padding: 0;">
+                            <!--[if gte mso 9]>
+                            <v:rect xmlns:v="urn:schemas-microsoft-com:vml" fill="true" stroke="false" style="width:560px;height:112px;">
+                                <v:fill type="gradient" color="#4338CA" color2="#2563EB" angle="135" />
+                                <v:textbox inset="0,0,0,0">
+                            <![endif]-->
+                            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+                                <tr>
+                                    <td class="header-cell" style="padding: 30px 32px; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, Helvetica, sans-serif;">
+                                        <p style="margin: 0 0 6px; font-size: 12px; line-height: 1.4; font-weight: 700; letter-spacing: 1.2px; color: #E0E7FF;">
+                                            SheRize BPO
+                                        </p>
+                                        <h1 style="margin: 0; font-size: 24px; line-height: 1.25; font-weight: 700; color: #FFFFFF;">
+                                            Email Verification
+                                        </h1>
+                                    </td>
+                                </tr>
+                            </table>
+                            <!--[if gte mso 9]>
+                                </v:textbox>
+                            </v:rect>
+                            <![endif]-->
+                        </td>
+                    </tr>
+                    <tr>
+                        <td class="body-cell" style="padding: 32px; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, Helvetica, sans-serif; font-size: 15px; line-height: 1.6; color: #333333;">
+                            <p style="margin: 0 0 14px; color: #111827; font-weight: 600;">Hello,</p>
+                            <p style="margin: 0 0 24px; color: #374151;">
+                                Use the following 6-digit code to verify your email address on SheRize BPO. This code expires in 5 minutes.
+                            </p>
+                            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin: 0 0 24px;">
+                                <tr>
+                                    <td align="center" style="padding: 4px 0;">
+                                        <!--[if mso]>
+                                        <v:roundrect xmlns:v="urn:schemas-microsoft-com:vml" style="height:56px;v-text-anchor:middle;width:220px;" arcsize="18%" stroke="f" fillcolor="#2563EB">
+                                            <w:anchorlock/>
+                                            <center style="color:#FFFFFF;font-family:Arial,Helvetica,sans-serif;font-size:28px;font-weight:bold;letter-spacing:8px;">${safeOtp}</center>
+                                        </v:roundrect>
+                                        <![endif]-->
+                                        <!--[if !mso]><!-->
+                                        <span class="otp-pill" style="display: inline-block; background-color: #2563EB; background-image: linear-gradient(135deg, #4F46E5 0%, #2563EB 100%); color: #FFFFFF; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, Helvetica, sans-serif; font-size: 30px; font-weight: 700; line-height: 1.2; font-variant-numeric: tabular-nums; letter-spacing: 8px; padding: 15px 24px 15px 32px; border-radius: 10px; text-align: center; box-shadow: 0 6px 16px rgba(37, 99, 235, 0.25); mso-hide: all;">
+                                            ${safeOtp}
+                                        </span>
+                                        <!--<![endif]-->
+                                    </td>
+                                </tr>
+                            </table>
+                            <p style="margin: 0; font-size: 14px; line-height: 1.6; color: #6B7280;">
+                                If you didn't request this code, you can safely ignore this email.
+                            </p>
+                            <p style="margin: 18px 0 0; font-size: 14px; line-height: 1.6; color: #374151;">
+                                Regards,<br>
+                                <strong style="color: #111827;">SheRize BPO Team</strong>
+                            </p>
+                        </td>
+                    </tr>
+                    <tr>
+                        <td class="footer-cell" style="padding: 18px 32px; background-color: #F9FAFB; border-top: 1px solid #E5E7EB; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, Helvetica, sans-serif; font-size: 12px; line-height: 1.5; color: #9CA3AF; text-align: center;">
+                            SheRize BPO
+                        </td>
+                    </tr>
+                </table>
+                <!--[if mso]>
+                        </td>
+                    </tr>
+                </table>
+                <![endif]-->
+            </td>
+        </tr>
+    </table>
+</body>
+</html>`;
 }
 
 // ═══════════════════════════════════════════════════════════════
@@ -83,20 +204,11 @@ exports.sendEmailOtp = functions
             });
 
             const mailOptions = {
-                from: `"Human BPO" <${SMTP_EMAIL}>`,
+                from: `"SheRize BPO" <${SMTP_EMAIL}>`,
                 to: email,
                 subject: "Your Email Verification Code",
-                html: `
-                    <div style="font-family: Arial, sans-serif; padding: 20px; color: #333;">
-                        <h2 style="color: #4F46E5;">Email Verification</h2>
-                        <p>Hello,</p>
-                        <p>Use the following 6-digit code to verify your email address on Human BPO. This code expires in 5 minutes.</p>
-                        <div style="background-color: #F3F4F6; padding: 15px; border-radius: 8px; text-align: center; margin: 20px 0;">
-                            <h1 style="letter-spacing: 5px; margin: 0; color: #111827;">${otp}</h1>
-                        </div>
-                        <p>If you didn't request this code, you can safely ignore this email.</p>
-                    </div>
-                `,
+                text: `Email Verification\n\nHello,\n\nUse the following 6-digit code to verify your email address on SheRize BPO. This code expires in 5 minutes.\n\n${otp}\n\nIf you didn't request this code, you can safely ignore this email.\n\nRegards,\nSheRize BPO Team`,
+                html: buildEmailVerificationHtml(otp),
             };
 
             await mailTransport.sendMail(mailOptions);
