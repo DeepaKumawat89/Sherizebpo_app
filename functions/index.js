@@ -45,7 +45,7 @@ const db = admin.firestore();
 const runtimeConfig = safeFunctionsConfig();
 
 // ─────────────────────────────────────────────────────────────────
-// SECTION 1: EXOTEL VOIP API (Express)
+// SECTION 1: VOIP API, RECORDING PROXY & REST FALLBACKS (Express)
 // ─────────────────────────────────────────────────────────────────
 
 // ─── Exotel Configuration ─────────────────────────────────────
@@ -316,7 +316,6 @@ app.post("/start-call", validateAuth, async (req, res) => {
         });
 
         const exotelCallSid = exotelResponse.data?.Call?.Sid;
-        const exotelStatus = exotelResponse.data?.Call?.Status;
 
         // Update Firestore with Exotel Call SID
         await callRef.update({
@@ -898,7 +897,7 @@ const { reconcileTaskLeadCounts } = require("./tasks/reconcileTaskLeadCounts");
 exports.reconcileTaskLeadCounts = reconcileTaskLeadCounts;
 
 // ─────────────────────────────────────────────────────────────────
-// SECTION 8: AUTH & SECURITY
+// SECTION 10: AUTH, SECURITY & TASK ASSIGNMENT
 // ─────────────────────────────────────────────────────────────────
 const { syncUserClaims } = require("./auth/syncUserClaims");
 exports.syncUserClaims = syncUserClaims;

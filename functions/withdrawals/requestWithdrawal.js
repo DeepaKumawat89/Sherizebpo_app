@@ -21,7 +21,6 @@ const {
 const { generateUniqueFriendlyId } = require("../utils/friendlyId");
 
 const db = admin.firestore();
-const cors = require("cors")({ origin: true });
 
 // ─── Rate Limiting (Shared via Firestore) ────────────────────────
 /**

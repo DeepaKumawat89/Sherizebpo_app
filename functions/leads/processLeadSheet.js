@@ -96,67 +96,6 @@ function extractFields(row) {
     return { name, phoneRaw, email, city };
 }
 
-// ─── Parse CSV using line-by-line processing ─────────────────────
-function parseCSV(buffer) {
-    const content = buffer.toString("utf-8");
-    const lines = content.split(/\r?\n/).filter(line => line.trim() !== "");
-
-    if (lines.length < 2) return []; // Need at least header + 1 row
-
-    // Parse header
-    const headers = parseCSVLine(lines[0]);
-    const rows = [];
-
-    for (let i = 1; i < lines.length; i++) {
-        const values = parseCSVLine(lines[i]);
-        if (values.length === 0) continue;
-
-        const row = {};
-        for (let j = 0; j < headers.length; j++) {
-            row[headers[j]] = values[j] || "";
-        }
-        rows.push(row);
-    }
-
-    return rows;
-}
-
-// ─── Parse a single CSV line (handles quoted fields) ─────────────
-function parseCSVLine(line) {
-    const result = [];
-    let current = "";
-    let inQuotes = false;
-
-    for (let i = 0; i < line.length; i++) {
-        const char = line[i];
-
-        if (inQuotes) {
-            if (char === '"') {
-                if (i + 1 < line.length && line[i + 1] === '"') {
-                    current += '"';
-                    i++; // Skip escaped quote
-                } else {
-                    inQuotes = false;
-                }
-            } else {
-                current += char;
-            }
-        } else {
-            if (char === '"') {
-                inQuotes = true;
-            } else if (char === ',') {
-                result.push(current.trim());
-                current = "";
-            } else {
-                current += char;
-            }
-        }
-    }
-
-    result.push(current.trim());
-    return result;
-}
-
 // ─── Parse Excel ─────────────────────────────────────────────────
 async function parseExcel(buffer) {
     const [headers = [], ...dataRows] = await readXlsxFile(buffer);
@@ -205,7 +144,6 @@ exports.processLeadSheet = functions
     .storage.object()
     .onFinalize(async (object) => {
         const filePath = object.name; // e.g. lead_sheets/campaignId/uploadId_file.csv
-        const contentType = object.contentType;
 
         // Only process files in lead_sheets/
         if (!filePath || !filePath.startsWith("lead_sheets/")) {
@@ -292,6 +230,7 @@ exports.processLeadSheet = functions
 
             let rows = [];
             if (extension === "csv") {
+                // Stream CSV rows via csv-parser to handle quoted/multiline fields safely
                 await new Promise((resolve, reject) => {
                     fs.createReadStream(tempFilePath)
                         .pipe(csvParser())

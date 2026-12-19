@@ -140,8 +140,6 @@ exports.onClientWalletUpdated = functions.firestore
             if (hasCampaignsToResume) {
                 await batch.commit();
                 console.log(`[Wallet] Successfully resumed campaigns and tasks for ${clientId}`);
-                // Sending a resume confirmation email is nice but optional. 
-                // sendRechargedEmail(clientId, afterBalance, db);
             }
         }
     });

@@ -18,8 +18,6 @@ const razorpay = isRazorpayConfigured
     })
   : null;
 
-const cors = require("cors")({ origin: true });
-
 exports.createRazorpayOrder = functions.https.onCall(async (data, context) => {
     try {
       if (!context.auth) {

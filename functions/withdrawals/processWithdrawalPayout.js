@@ -27,7 +27,6 @@ const processWithdrawalPayout = functions
     .firestore
     .document("withdraw_requests/{withdrawalId}")
     .onUpdate(async (change, context) => {
-        const before = change.before.data();
         const after = change.after.data();
         const withdrawalId = context.params.withdrawalId;
 
