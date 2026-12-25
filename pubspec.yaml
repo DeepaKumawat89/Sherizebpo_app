@@ -38,6 +38,7 @@ dependencies:
   geolocator: ^14.0.2
   google_fonts: ^6.3.3
   app_settings: ^9.0.1
+  flutter_svg: ^2.3.4
 
 dev_dependencies:
   flutter_test:

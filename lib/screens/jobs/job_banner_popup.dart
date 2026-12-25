@@ -208,19 +208,21 @@ class _JobBannerPopupState extends State<_JobBannerPopup> {
               ),
             ),
           ),
-          Listener(
-            onPointerDown: (_) => _pauseAutoScroll(),
-            onPointerUp: (_) => _resumeAutoScroll(),
-            onPointerCancel: (_) => _resumeAutoScroll(),
-            child: SizedBox(
-              height: _bannerHeight,
-              child: PageView.builder(
-                controller: _pageController,
-                itemCount: jobs.length,
-                onPageChanged: (page) => setState(() => _currentPage = page),
-                itemBuilder: (context, index) => _JobBannerCard(
-                  data: jobs[index].data(),
-                  onApply: () => _select(jobs[index]),
+          Flexible(
+            child: Listener(
+              onPointerDown: (_) => _pauseAutoScroll(),
+              onPointerUp: (_) => _resumeAutoScroll(),
+              onPointerCancel: (_) => _resumeAutoScroll(),
+              child: SizedBox(
+                height: _bannerHeight,
+                child: PageView.builder(
+                  controller: _pageController,
+                  itemCount: jobs.length,
+                  onPageChanged: (page) => setState(() => _currentPage = page),
+                  itemBuilder: (context, index) => _JobBannerCard(
+                    data: jobs[index].data(),
+                    onApply: () => _select(jobs[index]),
+                  ),
                 ),
               ),
             ),
@@ -368,7 +370,14 @@ class _JobMeta extends StatelessWidget {
         children: [
           Icon(icon, size: 15, color: colors.onSurfaceVariant),
           const SizedBox(width: 6),
-          Text(text, style: const TextStyle(fontSize: 12.5)),
+          Flexible(
+            child: Text(
+              text,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 12.5),
+            ),
+          ),
         ],
       ),
     );
@@ -397,7 +406,7 @@ class _StatusContent extends StatelessWidget {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
 
-    return Padding(
+    return SingleChildScrollView(
       padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 42),
       child: Column(
         mainAxisSize: MainAxisSize.min,

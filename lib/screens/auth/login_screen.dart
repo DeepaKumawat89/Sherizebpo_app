@@ -1,10 +1,8 @@
-
-
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 import 'package:provider/provider.dart';
 
@@ -15,25 +13,37 @@ import '../../services/network_connectivity_service.dart';
 import '../../widgets/no_internet_gate.dart';
 import '../jobs/job_banner_popup.dart';
 import '../jobs/public_jobs_screen.dart';
+import 'auth_field_border_error.dart';
 
 // ─── Palette ─────────────────────────────────────────────────────────────────
-const Color _headerIndigo = Color(0xFF6366F1);
+const Color _topIndigo = Color(0xFF6366F1);
 const Color _referenceDeepIndigo = Color(0xFF3C2FE3);
 const Color _referenceIndigo = Color(0xFF4638E5);
 const Color _referenceBlueViolet = Color(0xFF5144E7);
 const Color _referenceViolet = Color(0xFF675BE9);
 const Color _referenceLavenderViolet = Color(0xFF9B91F0);
 
-const LinearGradient _indigoGradient = LinearGradient(
-  begin: Alignment.topLeft,
-  end: Alignment.bottomRight,
-  colors: [_headerIndigo, _referenceIndigo, _referenceDeepIndigo],
+const LinearGradient _heroGradient = LinearGradient(
+  begin: Alignment.topCenter,
+  end: Alignment.bottomCenter,
+  colors: [_topIndigo, _referenceIndigo, _referenceDeepIndigo],
 );
 
-/// Layout breakpoints.
-const double _wideBreakpoint = 760;
+/// Light status bar icons over the hero, dark navigation icons over the body.
+final SystemUiOverlayStyle _overlayStyle = SystemUiOverlayStyle.light.copyWith(
+  statusBarColor: Colors.transparent,
+  systemNavigationBarColor: Colors.white,
+  systemNavigationBarIconBrightness: Brightness.dark,
+);
+
+/// Layout constants.
+const String _illustrationAsset = 'assets/images/login_illustration.svg';
+const double _maxContentWidth = 480;
 const double _compactBreakpoint = 360;
-const double _formMaxWidth = 420;
+const double _curveDepth = 18;
+const double _shortScreenHeight = 700;
+const double _veryShortScreenHeight = 500;
+const double _footerStackWidth = 270;
 
 /// Sign-in screen supporting email or Employee ID login.
 class LoginScreen extends StatefulWidget {
@@ -49,7 +59,16 @@ class LoginScreen extends StatefulWidget {
 class _LoginScreenState extends State<LoginScreen> {
   static final RegExp _employeeIdPattern =
       RegExp(r'^SHR-?(?:\d{4}|\d{6})$', caseSensitive: false);
-  static final RegExp _emailPattern = RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$');
+  static final RegExp _emailPattern =
+      RegExp(r'^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$');
+
+  static final List<TextInputFormatter> _employeeIdFormatters = [
+    FilteringTextInputFormatter.deny(RegExp(r'\s')),
+    LengthLimitingTextInputFormatter(10), // SHR-123456
+  ];
+  static final List<TextInputFormatter> _emailFormatters = [
+    LengthLimitingTextInputFormatter(254),
+  ];
 
   static const Duration _jobPopupDelay = Duration(seconds: 5);
   static const Duration _jobPopupRetryDelay = Duration(seconds: 1);
@@ -58,10 +77,12 @@ class _LoginScreenState extends State<LoginScreen> {
   final _emailCtrl = TextEditingController();
   final _employeeIdCtrl = TextEditingController();
   final _passwordCtrl = TextEditingController();
+  final _scrollCtrl = ScrollController();
 
   late bool _useEmployeeId;
   bool _obscurePassword = true;
   bool _loading = false;
+  int _resetVersion = 0;
   String? _error;
   Timer? _jobPopupTimer;
   bool _jobPopupShown = false;
@@ -85,12 +106,14 @@ class _LoginScreenState extends State<LoginScreen> {
     _emailCtrl.dispose();
     _employeeIdCtrl.dispose();
     _passwordCtrl.dispose();
+    _scrollCtrl.dispose();
     super.dispose();
   }
 
   // ─── Job popup ────────────────────────────────────────────────────────────
 
   Future<void> _checkConnectivityOnEntry() async {
+    if (!mounted) return;
     try {
       final network = context.read<NetworkConnectivityService>();
       // Do not let a reused startup result decide whether Login shows the
@@ -152,20 +175,27 @@ class _LoginScreenState extends State<LoginScreen> {
     setState(() {
       _useEmployeeId = employee;
       _obscurePassword = true;
+      _resetVersion++;
       _error = null;
     });
   }
 
   void _toggleObscure() => setState(() => _obscurePassword = !_obscurePassword);
 
+  /// A server error is stale once the user edits their credentials.
+  void _clearError(String _) {
+    if (_error != null) setState(() => _error = null);
+  }
+
   Future<void> _login() async {
-    if (_loading || !_formKey.currentState!.validate()) return;
+    if (_loading || !(_formKey.currentState?.validate() ?? false)) return;
     FocusScope.of(context).unfocus();
     setState(() {
       _loading = true;
       _error = null;
     });
 
+    var signedIn = false;
     try {
       final auth = context.read<AuthService>();
       final password = _passwordCtrl.text;
@@ -179,13 +209,15 @@ class _LoginScreenState extends State<LoginScreen> {
         TextInput.finishAutofillContext();
         Navigator.of(context)
             .pushNamedAndRemoveUntil(AppRoutes.dashboard, (_) => false);
+        signedIn = true;
       } else {
         setState(() => _error = error);
       }
     } catch (_) {
       if (mounted) setState(() => _error = 'Login failed. Please try again.');
     } finally {
-      if (mounted) setState(() => _loading = false);
+      // Stay busy after success so a tap during the transition can't resubmit.
+      if (mounted && !signedIn) setState(() => _loading = false);
     }
   }
 
@@ -210,7 +242,7 @@ class _LoginScreenState extends State<LoginScreen> {
         ],
       ),
     );
-    if (shouldExit == true) SystemNavigator.pop();
+    if (shouldExit == true) await SystemNavigator.pop();
   }
 
   // ─── Validation ───────────────────────────────────────────────────────────
@@ -218,10 +250,12 @@ class _LoginScreenState extends State<LoginScreen> {
   String? _validateIdentifier(String? value) {
     final input = value?.trim() ?? '';
     if (_useEmployeeId) {
+      if (input.isEmpty) return 'Enter your Employee ID';
       return _employeeIdPattern.hasMatch(input)
           ? null
           : 'Enter a valid Employee ID (e.g. SHR-4450)';
     }
+    if (input.isEmpty) return 'Enter your email address';
     return _emailPattern.hasMatch(input) ? null : 'Enter a valid email address';
   }
 
@@ -233,7 +267,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
   String get _subtitle => widget.useEmployeeId
       ? 'Access your Sherize workspace'
-      : 'Sign in to continue to Sherize';
+      : 'Sign in to continue';
 
   // ─── Build ────────────────────────────────────────────────────────────────
 
@@ -241,6 +275,14 @@ class _LoginScreenState extends State<LoginScreen> {
   Widget build(BuildContext context) {
     final connectivityCheckRunning =
         context.select<NetworkConnectivityService, bool>((s) => s.isChecking);
+
+    // Based on screen size (not viewport), so the keyboard doesn't resize it.
+    final screenHeight = MediaQuery.sizeOf(context).height;
+    final illustrationHeight = screenHeight < _veryShortScreenHeight
+        ? 0.0
+        : screenHeight < _shortScreenHeight
+            ? 72.0
+            : 96.0;
 
     return NoInternetGate(
       showCheckingOverlay: false,
@@ -252,104 +294,89 @@ class _LoginScreenState extends State<LoginScreen> {
         child: Scaffold(
           resizeToAvoidBottomInset: true,
           backgroundColor: AppColors.surface,
-          body: LayoutBuilder(
-            builder: (context, constraints) {
-              final width = constraints.maxWidth;
-
-              // Phones: single form column.
-              if (width < _wideBreakpoint) {
-                return AnnotatedRegion<SystemUiOverlayStyle>(
-                  value: SystemUiOverlayStyle.dark,
-                  child: SafeArea(
-                    child: _buildFormPane(compact: width < _compactBreakpoint),
-                  ),
-                );
-              }
-
-              // Tablets/desktop: brand panel + form side by side.
-              return AnnotatedRegion<SystemUiOverlayStyle>(
-                value: SystemUiOverlayStyle.light,
-                child: Row(
-                  children: [
-                    Expanded(
-                      flex: 5,
-                      child: _BrandPanel(title: _title, subtitle: _subtitle),
-                    ),
-                    Expanded(
-                      flex: 6,
-                      child: SafeArea(
-                        left: false,
-                        child: _buildFormPane(compact: false),
-                      ),
-                    ),
-                  ],
+          body: AnnotatedRegion<SystemUiOverlayStyle>(
+            value: _overlayStyle,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                _buildBody(illustrationHeight),
+                Positioned(
+                  top: 0,
+                  left: 0,
+                  right: 0,
+                  child: _StatusBarFill(controller: _scrollCtrl),
                 ),
-              );
-            },
+              ],
+            ),
           ),
         ),
       ),
     );
   }
 
-  /// Heading → tabs → form → links, vertically centered when it fits.
-  Widget _buildFormPane({required bool compact}) {
-    final textTheme = Theme.of(context).textTheme;
-    final hPad = compact ? AppSizes.base : AppSizes.screenPaddingH;
-
+  Widget _buildBody(double illustrationHeight) {
     return LayoutBuilder(
-      builder: (context, constraints) => SingleChildScrollView(
-        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-        physics: const BouncingScrollPhysics(),
-        padding: EdgeInsets.fromLTRB(hPad, AppSizes.lg, hPad, AppSizes.lg),
-        child: ConstrainedBox(
-          constraints: BoxConstraints(
-            minHeight: math.max(0, constraints.maxHeight - AppSizes.lg * 2),
-          ),
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: _formMaxWidth),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const Align(
-                    alignment: Alignment.centerLeft,
-                    child: _IconChip(icon: LucideIcons.logIn),
+      builder: (context, constraints) {
+        final compact = constraints.maxWidth < _compactBreakpoint;
+        final hPad = compact ? AppSizes.base : AppSizes.screenPaddingH;
+
+        return Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: _maxContentWidth),
+            child: SingleChildScrollView(
+              controller: _scrollCtrl,
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+              physics: const ClampingScrollPhysics(),
+              child: ConstrainedBox(
+                constraints: BoxConstraints(minHeight: constraints.maxHeight),
+                child: ColoredBox(
+                  color: Colors.white,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      RepaintBoundary(
+                        child: _Hero(
+                          title: _title,
+                          subtitle: _subtitle,
+                          illustrationHeight: illustrationHeight,
+                        ),
+                      ),
+                      // Keeps content clear of gesture bars and side cutouts.
+                      SafeArea(
+                        top: false,
+                        child: Padding(
+                          padding: EdgeInsets.fromLTRB(
+                            hPad,
+                            AppSizes.base,
+                            hPad,
+                            AppSizes.base,
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              _MethodTabs(
+                                employeeFirst: widget.useEmployeeId,
+                                selectedEmployee: _useEmployeeId,
+                                onChanged: _loading
+                                    ? null
+                                    : (value) => _changeMethod(employee: value),
+                              ),
+                              const SizedBox(height: 16),
+                              _buildForm(),
+                              const SizedBox(height: 16),
+                              _buildFooter(),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
-                  const SizedBox(height: 24),
-                  Text(
-                    _title,
-                    style: textTheme.headlineMedium?.copyWith(
-                      color: AppColors.textDark,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: -0.6,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    _subtitle,
-                    style: textTheme.bodyLarge
-                        ?.copyWith(color: AppColors.textMuted),
-                  ),
-                  const SizedBox(height: 28),
-                  _MethodTabs(
-                    employeeFirst: widget.useEmployeeId,
-                    selectedEmployee: _useEmployeeId,
-                    onChanged: _loading
-                        ? null
-                        : (value) => _changeMethod(employee: value),
-                  ),
-                  const SizedBox(height: 28),
-                  _buildForm(),
-                  const SizedBox(height: 24),
-                  _buildFooter(),
-                ],
+                ),
               ),
             ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 
@@ -362,50 +389,82 @@ class _LoginScreenState extends State<LoginScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            _FieldLabel(employee ? 'Employee ID' : 'Email address'),
             // Distinct keys reset field state when switching method.
-            TextFormField(
+            AuthFieldBorderError(
               key: ValueKey(employee ? 'login-employee' : 'login-email'),
-              controller: employee ? _employeeIdCtrl : _emailCtrl,
-              enabled: !_loading,
-              keyboardType:
-                  employee ? TextInputType.text : TextInputType.emailAddress,
-              textCapitalization: employee
-                  ? TextCapitalization.characters
-                  : TextCapitalization.none,
-              textInputAction: TextInputAction.next,
-              autofillHints: employee
-                  ? const [AutofillHints.username]
-                  : const [AutofillHints.email],
-              autocorrect: false,
-              enableSuggestions: false,
-              style: _FieldStyle.text,
-              decoration: employee ? _FieldStyle.employeeId : _FieldStyle.email,
+              resetVersion: _resetVersion,
               validator: _validateIdentifier,
+              builder: (context, fieldKey, validator, clearFieldError) =>
+                  TextFormField(
+                key: fieldKey,
+                controller: employee ? _employeeIdCtrl : _emailCtrl,
+                enabled: !_loading,
+                keyboardType:
+                    employee ? TextInputType.text : TextInputType.emailAddress,
+                textCapitalization: employee
+                    ? TextCapitalization.characters
+                    : TextCapitalization.none,
+                textInputAction: TextInputAction.next,
+                autofillHints: employee
+                    ? const [AutofillHints.username]
+                    : const [AutofillHints.username, AutofillHints.email],
+                inputFormatters:
+                    employee ? _employeeIdFormatters : _emailFormatters,
+                autocorrect: false,
+                enableSuggestions: false,
+                // Leaves room to see the password field above the keyboard.
+                scrollPadding: const EdgeInsets.fromLTRB(20, 20, 20, 120),
+                style: _FieldStyle.text,
+                decoration:
+                    employee ? _FieldStyle.employeeId : _FieldStyle.email,
+                validator: validator,
+                onChanged: (value) {
+                  clearFieldError();
+                  _clearError(value);
+                },
+              ),
             ),
             const SizedBox(height: 16),
-            TextFormField(
+            const _FieldLabel('Password'),
+            AuthFieldBorderError(
               key: const ValueKey('login-password'),
-              controller: _passwordCtrl,
-              enabled: !_loading,
-              obscureText: _obscurePassword,
-              autocorrect: false,
-              enableSuggestions: false,
-              textInputAction: TextInputAction.done,
-              autofillHints: const [AutofillHints.password],
-              style: _FieldStyle.text,
-              decoration: _FieldStyle.password.copyWith(
-                suffixIcon: IconButton(
-                  tooltip: _obscurePassword ? 'Show password' : 'Hide password',
-                  onPressed: _loading ? null : _toggleObscure,
-                  icon: Icon(
-                    _obscurePassword ? LucideIcons.eye : LucideIcons.eyeOff,
-                    size: 20,
-                    color: AppColors.textMuted,
+              resetVersion: _resetVersion,
+              validator: _validatePassword,
+              builder: (context, fieldKey, validator, clearFieldError) =>
+                  TextFormField(
+                key: fieldKey,
+                controller: _passwordCtrl,
+                enabled: !_loading,
+                obscureText: _obscurePassword,
+                keyboardType: TextInputType.visiblePassword,
+                autocorrect: false,
+                enableSuggestions: false,
+                enableIMEPersonalizedLearning: false,
+                textInputAction: TextInputAction.done,
+                autofillHints: const [AutofillHints.password],
+                // Leaves room to see the Sign in button above the keyboard.
+                scrollPadding: const EdgeInsets.fromLTRB(20, 20, 20, 110),
+                style: _FieldStyle.text,
+                decoration: _FieldStyle.password.copyWith(
+                  suffixIcon: IconButton(
+                    tooltip:
+                        _obscurePassword ? 'Show password' : 'Hide password',
+                    onPressed: _loading ? null : _toggleObscure,
+                    icon: Icon(
+                      _obscurePassword ? LucideIcons.eye : LucideIcons.eyeOff,
+                      size: 20,
+                      color: AppColors.textDark,
+                    ),
                   ),
                 ),
+                validator: validator,
+                onChanged: (value) {
+                  clearFieldError();
+                  _clearError(value);
+                },
+                onFieldSubmitted: (_) => _login(),
               ),
-              validator: _validatePassword,
-              onFieldSubmitted: (_) => _login(),
             ),
             AnimatedSize(
               duration: const Duration(milliseconds: 200),
@@ -413,11 +472,11 @@ class _LoginScreenState extends State<LoginScreen> {
               child: _error == null
                   ? const SizedBox(width: double.infinity)
                   : Padding(
-                      padding: const EdgeInsets.only(top: 16),
+                      padding: const EdgeInsets.only(top: 14),
                       child: _ErrorMessage(message: _error!),
                     ),
             ),
-            const SizedBox(height: 28),
+            const SizedBox(height: 18),
             _SignInButton(
               loading: _loading,
               onPressed: _loading ? null : _login,
@@ -428,67 +487,55 @@ class _LoginScreenState extends State<LoginScreen> {
     );
   }
 
-  static final ButtonStyle _registerLinkStyle = TextButton.styleFrom(
-    minimumSize: const Size(0, 44),
-    foregroundColor: _referenceDeepIndigo,
-    textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
-  );
-
-  static final ButtonStyle _mutedLinkStyle = TextButton.styleFrom(
-    minimumSize: const Size(0, 44),
-    foregroundColor: AppColors.textMuted,
-    textStyle: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
-  );
-
   /// Links are disabled while a sign-in is in progress.
   VoidCallback? _whenIdle(VoidCallback action) => _loading ? null : action;
 
   Widget _buildFooter() {
     final navigator = Navigator.of(context);
 
+    final jobPortal = _OutlinePillButton(
+      icon: LucideIcons.briefcase,
+      label: 'Job Portal',
+      onPressed: _whenIdle(() => navigator.pushNamed(AppRoutes.publicJobs)),
+    );
+    final adminLogin = _OutlinePillButton(
+      icon: LucideIcons.shieldCheck,
+      label: 'Admin Login',
+      onPressed: _whenIdle(() => navigator.pushNamed(AppRoutes.adminLogin)),
+    );
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Wrap(
-          alignment: WrapAlignment.center,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            const Text(
-              'New to Sherize?',
-              style: TextStyle(color: AppColors.textMuted, fontSize: 14),
-            ),
-            TextButton.icon(
-              onPressed: _whenIdle(() => navigator.pushNamed(AppRoutes.signup)),
-              icon: const Icon(LucideIcons.smartphone, size: 16),
-              label: const Text('Register with mobile number'),
-              style: _registerLinkStyle,
-            ),
-          ],
+        _RegisterTile(
+          onPressed: _whenIdle(() => navigator.pushNamed(AppRoutes.signup)),
         ),
+        const SizedBox(height: 14),
+        const _OrDivider(),
         const SizedBox(height: 12),
-        const Divider(color: AppColors.borderLight, height: 1),
-        const SizedBox(height: 8),
-        Wrap(
-          alignment: WrapAlignment.center,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          spacing: 4,
-          children: [
-            TextButton.icon(
-              onPressed: _whenIdle(
-                () => navigator.pushNamed(AppRoutes.publicJobs),
-              ),
-              icon: const Icon(LucideIcons.briefcase, size: 16),
-              label: const Text('Job Portal'),
-              style: _mutedLinkStyle,
-            ),
-            TextButton.icon(
-              onPressed:
-                  _whenIdle(() => navigator.pushNamed(AppRoutes.adminLogin)),
-              icon: const Icon(LucideIcons.shieldCheck, size: 16),
-              label: const Text('Admin Login'),
-              style: _mutedLinkStyle,
-            ),
-          ],
+        // Stacks the buttons when narrow or large text would truncate them.
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final textScale = MediaQuery.textScalerOf(context).scale(14) / 14;
+
+            if (constraints.maxWidth < _footerStackWidth * textScale) {
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  jobPortal,
+                  const SizedBox(height: 10),
+                  adminLogin,
+                ],
+              );
+            }
+            return Row(
+              children: [
+                Expanded(child: jobPortal),
+                const SizedBox(width: 12),
+                Expanded(child: adminLogin),
+              ],
+            );
+          },
         ),
       ],
     );
@@ -505,45 +552,43 @@ abstract final class _FieldStyle {
   );
 
   static final InputDecoration email =
-      _decoration('Email address', LucideIcons.mail);
+      _decoration('Enter the Email', LucideIcons.mail);
   static final InputDecoration employeeId =
-      _decoration('Employee ID', LucideIcons.user);
+      _decoration('Enter the ID', LucideIcons.contact2);
   static final InputDecoration password =
-      _decoration('Password', LucideIcons.lock);
+      _decoration('Enter your password', LucideIcons.lock);
 
-  static final Color _fill = _referenceLavenderViolet.withValues(alpha: 0.08);
+  static final Color _fill = _referenceLavenderViolet.withValues(alpha: 0.14);
   static final OutlineInputBorder _none = _border(Colors.transparent);
 
   static OutlineInputBorder _border(Color color, [double width = 1]) =>
       OutlineInputBorder(
-        borderRadius: BorderRadius.circular(AppSizes.radiusLg),
+        borderRadius: BorderRadius.circular(32),
         borderSide: BorderSide(color: color, width: width),
       );
 
-  static InputDecoration _decoration(String label, IconData icon) =>
+  static InputDecoration _decoration(String hint, IconData icon) =>
       InputDecoration(
-        labelText: label,
-        labelStyle: const TextStyle(
-          color: AppColors.textLabel,
-          fontSize: 14,
+        hintText: hint,
+        hintStyle: TextStyle(
+          color: AppColors.textMuted.withValues(alpha: 0.6),
+          fontSize: 15,
           fontWeight: FontWeight.w500,
         ),
-        floatingLabelStyle: const TextStyle(
-          color: _referenceDeepIndigo,
-          fontSize: 13,
-          fontWeight: FontWeight.w700,
-        ),
         prefixIcon: Padding(
-          padding: const EdgeInsets.only(left: 14, right: 10),
-          child: Icon(icon, size: 19, color: _headerIndigo),
+          padding: const EdgeInsets.only(left: 18, right: 12),
+          child: Icon(icon, size: 19, color: _referenceDeepIndigo),
         ),
-        prefixIconConstraints:
-            const BoxConstraints(minWidth: 44, minHeight: 44),
+        prefixIconConstraints: const BoxConstraints(minWidth: 0, minHeight: 52),
         filled: true,
         fillColor: _fill,
-        contentPadding:
-            const EdgeInsets.symmetric(horizontal: 16, vertical: 18),
-        errorMaxLines: 3,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 18),
+        errorMaxLines: 1,
+        errorStyle: const TextStyle(
+          color: Colors.transparent,
+          fontSize: 0,
+          height: 0,
+        ),
         border: _none,
         enabledBorder: _none,
         disabledBorder: _none,
@@ -555,128 +600,233 @@ abstract final class _FieldStyle {
 
 // ─── Presentational widgets ──────────────────────────────────────────────────
 
-/// Small lavender-tinted icon square above the title.
-class _IconChip extends StatelessWidget {
-  const _IconChip({required this.icon});
+/// Fades in behind the status bar once the hero scrolls, so the light status
+/// icons never sit on the white body.
+class _StatusBarFill extends StatelessWidget {
+  const _StatusBarFill({required this.controller});
 
-  final IconData icon;
-
-  static final BoxDecoration _decoration = BoxDecoration(
-    color: _referenceLavenderViolet.withValues(alpha: 0.16),
-    borderRadius: BorderRadius.circular(16),
-  );
+  final ScrollController controller;
 
   @override
   Widget build(BuildContext context) {
-    return ExcludeSemantics(
-      child: Container(
-        width: 56,
-        height: 56,
-        decoration: _decoration,
-        child: Icon(icon, size: 26, color: _referenceDeepIndigo),
+    final height = MediaQuery.paddingOf(context).top;
+
+    return IgnorePointer(
+      child: ListenableBuilder(
+        listenable: controller,
+        builder: (context, _) {
+          final offset = controller.hasClients ? controller.offset : 0.0;
+          return ColoredBox(
+            color: _topIndigo.withValues(
+              alpha: (offset / 16).clamp(0.0, 1.0),
+            ),
+            child: SizedBox(height: height),
+          );
+        },
       ),
     );
   }
 }
 
-/// Full-height indigo panel shown beside the form on wide screens.
-class _BrandPanel extends StatelessWidget {
-  const _BrandPanel({required this.title, required this.subtitle});
+/// Gradient header with illustration, title, subtitle and an arched bottom.
+class _Hero extends StatelessWidget {
+  const _Hero({
+    required this.title,
+    required this.subtitle,
+    required this.illustrationHeight,
+  });
 
   final String title;
   final String subtitle;
 
-  static final BoxDecoration _badgeDecoration = BoxDecoration(
-    color: Colors.white.withValues(alpha: 0.14),
-    borderRadius: BorderRadius.circular(24),
-    border: Border.all(color: Colors.white.withValues(alpha: 0.18)),
-  );
-  static final Color _subtitleColor = Colors.white.withValues(alpha: 0.84);
+  /// Zero hides the illustration.
+  final double illustrationHeight;
 
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
 
-    return DecoratedBox(
-      decoration: const BoxDecoration(gradient: _indigoGradient),
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          const Positioned(
-            top: -100,
-            right: -80,
-            child: _SoftCircle(size: 280, alpha: 0.08),
-          ),
-          const Positioned(
-            bottom: -120,
-            left: -60,
-            child: _SoftCircle(size: 300, alpha: 0.06),
-          ),
-          SafeArea(
-            right: false,
-            child: Padding(
-              padding: const EdgeInsets.all(AppSizes.xxl),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Container(
-                    width: 88,
-                    height: 88,
-                    decoration: _badgeDecoration,
-                    child: const Icon(
-                      LucideIcons.logIn,
-                      size: 40,
-                      color: Colors.white,
-                    ),
-                  ),
-                  const SizedBox(height: AppSizes.lg),
-                  Text(
-                    title,
-                    style: textTheme.headlineMedium?.copyWith(
-                      color: Colors.white,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: -0.6,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    subtitle,
-                    style: textTheme.bodyLarge?.copyWith(color: _subtitleColor),
-                  ),
-                ],
+    return ClipPath(
+      clipper: const _ArchClipper(depth: _curveDepth),
+      child: DecoratedBox(
+        decoration: const BoxDecoration(gradient: _heroGradient),
+        child: Stack(
+          alignment: Alignment.topCenter,
+          children: [
+            const Positioned.fill(child: _HeroRings()),
+            const Positioned.fill(
+              child: IgnorePointer(
+                child: CustomPaint(
+                  painter: _OuterArchPainter(depth: _curveDepth),
+                ),
               ),
             ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// Decorative translucent circle on the brand panel.
-class _SoftCircle extends StatelessWidget {
-  const _SoftCircle({required this.size, required this.alpha});
-
-  final double size;
-  final double alpha;
-
-  @override
-  Widget build(BuildContext context) {
-    return IgnorePointer(
-      child: Container(
-        width: size,
-        height: size,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          color: Colors.white.withValues(alpha: alpha),
+            SafeArea(
+              bottom: false,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  24,
+                  12,
+                  24,
+                  _curveDepth + 16,
+                ),
+                child: SizedBox(
+                  width: double.infinity,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      if (illustrationHeight > 0) ...[
+                        ExcludeSemantics(
+                          child: SvgPicture.asset(
+                            _illustrationAsset,
+                            height: illustrationHeight,
+                            fit: BoxFit.contain,
+                            placeholderBuilder: (_) =>
+                                SizedBox(height: illustrationHeight),
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                      ],
+                      Text(
+                        title,
+                        textAlign: TextAlign.center,
+                        style: textTheme.headlineSmall?.copyWith(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: -0.4,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        subtitle,
+                        textAlign: TextAlign.center,
+                        style: textTheme.bodyMedium?.copyWith(
+                          color: Colors.white.withValues(alpha: 0.86),
+                          height: 1.4,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ],
         ),
       ),
     );
   }
 }
 
-/// Flat underline tabs. `true` = Employee ID, `false` = Email.
+/// Concentric translucent rings behind the illustration.
+class _HeroRings extends StatelessWidget {
+  const _HeroRings();
+
+  @override
+  Widget build(BuildContext context) {
+    return const IgnorePointer(child: CustomPaint(painter: _RingsPainter()));
+  }
+}
+
+class _RingsPainter extends CustomPainter {
+  const _RingsPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width / 2, size.height * 0.30);
+    final fill = Paint()..color = Colors.white.withValues(alpha: 0.05);
+    final stroke = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1
+      ..color = Colors.white.withValues(alpha: 0.10);
+
+    for (final r in const [64.0, 100.0, 140.0]) {
+      canvas.drawCircle(center, r, fill);
+      canvas.drawCircle(center, r, stroke);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
+/// Paints the translucent lavender outer arch peeking just above the white arch.
+class _OuterArchPainter extends CustomPainter {
+  const _OuterArchPainter({required this.depth});
+
+  final double depth;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = _referenceLavenderViolet.withValues(alpha: 0.4);
+    final path = Path()
+      ..moveTo(0, size.height)
+      ..lineTo(0, size.height - 6)
+      ..quadraticBezierTo(
+        size.width / 2,
+        size.height - 6 - (depth + 2) * 2,
+        size.width,
+        size.height - 6,
+      )
+      ..lineTo(size.width, size.height)
+      ..close();
+    canvas.drawPath(path, paint);
+  }
+
+  @override
+  bool shouldRepaint(covariant _OuterArchPainter oldDelegate) =>
+      oldDelegate.depth != depth;
+}
+
+/// Clips the bottom edge so the white body arches up in the middle.
+class _ArchClipper extends CustomClipper<Path> {
+  const _ArchClipper({required this.depth});
+
+  final double depth;
+
+  @override
+  Path getClip(Size size) {
+    return Path()
+      ..lineTo(0, size.height)
+      ..quadraticBezierTo(
+        size.width / 2,
+        size.height - depth * 2,
+        size.width,
+        size.height,
+      )
+      ..lineTo(size.width, 0)
+      ..close();
+  }
+
+  @override
+  bool shouldReclip(covariant _ArchClipper oldClipper) =>
+      oldClipper.depth != depth;
+}
+
+/// Small bold label shown above a field.
+class _FieldLabel extends StatelessWidget {
+  const _FieldLabel(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(left: 16, bottom: 8),
+      child: Text(
+        text,
+        style: const TextStyle(
+          color: AppColors.textDark,
+          fontSize: 13.5,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+    );
+  }
+}
+
+/// Pill tabs. `true` = Employee ID, `false` = Email.
 class _MethodTabs extends StatelessWidget {
   const _MethodTabs({
     required this.employeeFirst,
@@ -695,25 +845,19 @@ class _MethodTabs extends StatelessWidget {
     return AnimatedOpacity(
       duration: const Duration(milliseconds: 150),
       opacity: onChanged == null ? 0.6 : 1,
-      child: DecoratedBox(
-        decoration: const BoxDecoration(
-          border: Border(bottom: BorderSide(color: AppColors.borderLight)),
-        ),
-        child: Material(
-          type: MaterialType.transparency,
-          child: Row(
-            children: [
-              for (final employee in options)
-                Expanded(
-                  child: _MethodTab(
-                    employee: employee,
-                    selected: employee == selectedEmployee,
-                    onChanged: onChanged,
-                  ),
-                ),
-            ],
-          ),
-        ),
+      child: Row(
+        children: [
+          for (var i = 0; i < options.length; i++) ...[
+            if (i > 0) const SizedBox(width: 12),
+            Expanded(
+              child: _MethodTab(
+                employee: options[i],
+                selected: options[i] == selectedEmployee,
+                onChanged: onChanged,
+              ),
+            ),
+          ],
+        ],
       ),
     );
   }
@@ -732,58 +876,203 @@ class _MethodTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = selected ? _referenceDeepIndigo : AppColors.textMuted;
+    final color = selected ? _referenceDeepIndigo : AppColors.textDark;
     final onChanged = this.onChanged;
+    const radius = BorderRadius.all(Radius.circular(32));
 
     return Semantics(
       button: true,
       selected: selected,
       inMutuallyExclusiveGroup: true,
-      child: InkWell(
-        onTap: onChanged == null || selected ? null : () => onChanged(employee),
-        child: Column(
-          children: [
-            SizedBox(
-              height: 48,
-              child: Center(
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Row(
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 200),
+        curve: Curves.easeOut,
+        height: 48,
+        decoration: BoxDecoration(
+          color: selected
+              ? _referenceLavenderViolet.withValues(alpha: 0.16)
+              : _referenceLavenderViolet.withValues(alpha: 0.08),
+          borderRadius: radius,
+          border: Border.all(
+            color: selected
+                ? _referenceLavenderViolet.withValues(alpha: 0.6)
+                : Colors.transparent,
+          ),
+        ),
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            borderRadius: radius,
+            onTap: onChanged == null || selected
+                ? null
+                : () => onChanged(employee),
+            child: Center(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      employee ? LucideIcons.contact2 : LucideIcons.mail,
+                      size: 16,
+                      color: color,
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      employee ? 'Employee ID' : 'Email',
+                      style: TextStyle(
+                        color: color,
+                        fontSize: 14.5,
+                        fontWeight:
+                            selected ? FontWeight.w700 : FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// "New to Sherize?" card that opens mobile registration.
+class _RegisterTile extends StatelessWidget {
+  const _RegisterTile({required this.onPressed});
+
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final radius = BorderRadius.circular(32);
+
+    return Opacity(
+      opacity: onPressed == null ? 0.6 : 1,
+      child: Material(
+        color: _referenceLavenderViolet.withValues(alpha: 0.08),
+        shape: RoundedRectangleBorder(
+          borderRadius: radius,
+          side: BorderSide(
+            color: _referenceLavenderViolet.withValues(alpha: 0.22),
+          ),
+        ),
+        child: InkWell(
+          onTap: onPressed,
+          borderRadius: radius,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(14, 10, 18, 10),
+            child: Row(
+              children: [
+                Container(
+                  width: 38,
+                  height: 38,
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: _referenceLavenderViolet.withValues(alpha: 0.3),
+                    ),
+                  ),
+                  child: const Icon(
+                    LucideIcons.smartphone,
+                    size: 17,
+                    color: _referenceDeepIndigo,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                const Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(
-                        employee ? LucideIcons.user : LucideIcons.mail,
-                        size: 16,
-                        color: color,
-                      ),
-                      const SizedBox(width: 8),
                       Text(
-                        employee ? 'Employee ID' : 'Email',
+                        'New to Sherize?',
                         style: TextStyle(
-                          color: color,
-                          fontSize: 14.5,
-                          fontWeight:
-                              selected ? FontWeight.w700 : FontWeight.w600,
+                          color: AppColors.textDark,
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                      SizedBox(height: 2),
+                      Text(
+                        'Register with mobile number',
+                        style: TextStyle(
+                          color: _referenceDeepIndigo,
+                          fontSize: 14,
+                          fontWeight: FontWeight.w800,
                         ),
                       ),
                     ],
                   ),
                 ),
-              ),
+                const Icon(
+                  LucideIcons.chevronRight,
+                  size: 18,
+                  color: _referenceDeepIndigo,
+                ),
+              ],
             ),
-            // Animated underline for the active tab.
-            AnimatedContainer(
-              duration: const Duration(milliseconds: 220),
-              curve: Curves.easeOut,
-              height: 3,
-              decoration: BoxDecoration(
-                color: selected ? _referenceDeepIndigo : Colors.transparent,
-                borderRadius:
-                    const BorderRadius.vertical(top: Radius.circular(3)),
-              ),
-            ),
-          ],
+          ),
         ),
+      ),
+    );
+  }
+}
+
+class _OrDivider extends StatelessWidget {
+  const _OrDivider();
+
+  @override
+  Widget build(BuildContext context) {
+    return const Row(
+      children: [
+        Expanded(child: Divider(color: AppColors.borderLight, height: 1)),
+        Padding(
+          padding: EdgeInsets.symmetric(horizontal: 16),
+          child: Text(
+            'OR',
+            style: TextStyle(
+              color: AppColors.textMuted,
+              fontSize: 12.5,
+              fontWeight: FontWeight.w600,
+              letterSpacing: 0.4,
+            ),
+          ),
+        ),
+        Expanded(child: Divider(color: AppColors.borderLight, height: 1)),
+      ],
+    );
+  }
+}
+
+class _OutlinePillButton extends StatelessWidget {
+  const _OutlinePillButton({
+    required this.icon,
+    required this.label,
+    required this.onPressed,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return OutlinedButton.icon(
+      onPressed: onPressed,
+      icon: Icon(icon, size: 16),
+      label: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
+      style: OutlinedButton.styleFrom(
+        minimumSize: const Size(0, 48),
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        foregroundColor: AppColors.textDark,
+        side: BorderSide(
+          color: _referenceLavenderViolet.withValues(alpha: 0.35),
+        ),
+        shape: const StadiumBorder(),
+        textStyle: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700),
       ),
     );
   }
@@ -804,33 +1093,36 @@ class _ErrorMessage extends StatelessWidget {
   Widget build(BuildContext context) {
     return Semantics(
       liveRegion: true,
-      child: Container(
-        padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
-        decoration: _decoration,
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Padding(
-              padding: EdgeInsets.only(top: 1),
-              child: Icon(
-                LucideIcons.alertCircle,
-                size: 18,
-                color: AppColors.errorDark,
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                message,
-                style: const TextStyle(
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(12),
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+          decoration: _decoration,
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Padding(
+                padding: EdgeInsets.only(top: 1),
+                child: Icon(
+                  LucideIcons.alertCircle,
+                  size: 18,
                   color: AppColors.errorDark,
-                  fontSize: 13.5,
-                  fontWeight: FontWeight.w500,
-                  height: 1.35,
                 ),
               ),
-            ),
-          ],
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  message,
+                  style: const TextStyle(
+                    color: AppColors.errorDark,
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w500,
+                    height: 1.35,
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -844,7 +1136,7 @@ class _SignInButton extends StatelessWidget {
   final bool loading;
   final VoidCallback? onPressed;
 
-  static final BorderRadius _radius = BorderRadius.circular(AppSizes.radiusLg);
+  static final BorderRadius _radius = BorderRadius.circular(32);
 
   // Both states are precomputed instead of rebuilt each frame.
   static final BoxDecoration _idleDecoration = _decoration(loading: false);
@@ -855,9 +1147,9 @@ class _SignInButton extends StatelessWidget {
     return BoxDecoration(
       gradient: LinearGradient(
         colors: [
-          _referenceDeepIndigo.withValues(alpha: alpha),
-          _referenceBlueViolet.withValues(alpha: alpha),
           _referenceViolet.withValues(alpha: alpha),
+          _referenceBlueViolet.withValues(alpha: alpha),
+          _referenceDeepIndigo.withValues(alpha: alpha),
         ],
       ),
       borderRadius: _radius,
@@ -865,9 +1157,9 @@ class _SignInButton extends StatelessWidget {
           ? const []
           : [
               BoxShadow(
-                color: _referenceDeepIndigo.withValues(alpha: 0.25),
-                blurRadius: 16,
-                offset: const Offset(0, 6),
+                color: _referenceDeepIndigo.withValues(alpha: 0.28),
+                blurRadius: 18,
+                offset: const Offset(0, 8),
               ),
             ],
     );
@@ -883,7 +1175,8 @@ class _SignInButton extends StatelessWidget {
       enabled: onPressed != null,
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 200),
-        height: AppSizes.buttonHeightLg,
+        // A minimum, so large accessibility text is never clipped.
+        constraints: BoxConstraints(minHeight: AppSizes.buttonHeightLg),
         decoration: loading ? _loadingDecoration : _idleDecoration,
         child: Material(
           type: MaterialType.transparency,

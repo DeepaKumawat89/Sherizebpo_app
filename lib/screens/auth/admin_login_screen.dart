@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 import 'package:provider/provider.dart';
 
@@ -10,52 +11,56 @@ import '../../routes.dart';
 import '../../services/auth_service.dart';
 import '../jobs/job_banner_popup.dart';
 import '../jobs/public_jobs_screen.dart';
+import 'auth_field_border_error.dart';
 
 // ─── Palette & constants ─────────────────────────────────────────────────────
-const Color _headerIndigo = Color(0xFF6366F1);
+const Color _topIndigo = Color(0xFF6366F1);
 const Color _deepIndigo = Color(0xFF3C2FE3);
 const Color _indigo = Color(0xFF4638E5);
 const Color _blueViolet = Color(0xFF5144E7);
 const Color _violet = Color(0xFF675BE9);
-
-// Pre-computed alpha variants (avoid per-build Color allocations).
-const Color _lavenderFill = Color(0x149B91F0); // lavender @ 0.08
-const Color _lavenderChip = Color(0x299B91F0); // lavender @ 0.16
-const Color _white08 = Color(0x14FFFFFF);
-const Color _white06 = Color(0x0FFFFFFF);
-const Color _white84 = Color(0xD6FFFFFF);
+const Color _inputBorder = Color(0xFFE3E0F5);
+const Color _lavenderFill = Color(0x249B91F0);
+const Color _lavenderArch40 = Color(0x669B91F0);
+const Color _white05 = Color(0x0DFFFFFF);
+const Color _white10 = Color(0x1AFFFFFF);
+const Color _white86 = Color(0xDBFFFFFF);
 const Color _white12 = Color(0x1FFFFFFF);
 const Color _white06Highlight = Color(0x0FFFFFFF);
 
-const String _logoAsset = 'assets/images/sherize_logo.png';
+const String _illustrationAsset = 'assets/images/admin_login_illustration.svg';
 
-const double _wideBreakpoint = 760;
+const double _maxContentWidth = 480;
 const double _compactBreakpoint = 360;
-const double _formMaxWidth = 420;
+const double _shortScreenHeight = 480; // e.g. phones in landscape
+const double _curveDepth = 22;
 const Duration _popupDelay = Duration(seconds: 5);
 const Duration _popupRetryDelay = Duration(seconds: 1);
 
-const LinearGradient _indigoGradient = LinearGradient(
-  begin: Alignment.topLeft,
-  end: Alignment.bottomRight,
-  colors: [_headerIndigo, _indigo, _deepIndigo],
+const SystemUiOverlayStyle _overlayStyle = SystemUiOverlayStyle(
+  statusBarColor: Colors.transparent,
+  statusBarBrightness: Brightness.dark,
+  statusBarIconBrightness: Brightness.light,
+  systemNavigationBarColor: Colors.white,
+  systemNavigationBarIconBrightness: Brightness.dark,
+);
+
+const LinearGradient _heroGradient = LinearGradient(
+  begin: Alignment.topCenter,
+  end: Alignment.bottomCenter,
+  colors: [_topIndigo, _indigo, _deepIndigo],
 );
 
 const LinearGradient _buttonGradient = LinearGradient(
-  colors: [_deepIndigo, _blueViolet, _violet],
+  colors: [_violet, _blueViolet, _deepIndigo],
 );
 
-// Same gradient at 0.6 alpha for the loading state.
 const LinearGradient _buttonGradientLoading = LinearGradient(
-  colors: [Color(0x993C2FE3), Color(0x995144E7), Color(0x99675BE9)],
+  colors: [Color(0x99675BE9), Color(0x995144E7), Color(0x993C2FE3)],
 );
 
 const List<BoxShadow> _buttonShadow = [
-  BoxShadow(
-    color: Color(0x403C2FE3),
-    blurRadius: 16,
-    offset: Offset(0, 6),
-  ),
+  BoxShadow(color: Color(0x473C2FE3), blurRadius: 18, offset: Offset(0, 8)),
 ];
 
 const TextStyle _fieldTextStyle = TextStyle(
@@ -76,9 +81,13 @@ class AdminLoginScreen extends StatefulWidget {
 }
 
 class _AdminLoginScreenState extends State<AdminLoginScreen> {
+  static final RegExp _emailPattern =
+      RegExp(r'^[^\s@]+@[^\s@.]+(\.[^\s@.]+)+$');
+
   final _formKey = GlobalKey<FormState>();
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
+  final _scrollController = ScrollController();
 
   bool _isLoading = false;
   String? _errorMessage;
@@ -96,6 +105,7 @@ class _AdminLoginScreenState extends State<AdminLoginScreen> {
     _jobPopupTimer?.cancel();
     _emailController.dispose();
     _passwordController.dispose();
+    _scrollController.dispose();
     super.dispose();
   }
 
@@ -135,9 +145,10 @@ class _AdminLoginScreenState extends State<AdminLoginScreen> {
   Future<void> _handleLogin() async {
     if (_isLoading) return; // prevent double submit
 
-    setState(() => _errorMessage = null);
-    if (!_formKey.currentState!.validate()) return;
+    _clearError();
+    if (!(_formKey.currentState?.validate() ?? false)) return;
 
+    FocusManager.instance.primaryFocus?.unfocus();
     setState(() => _isLoading = true);
 
     String? error;
@@ -146,14 +157,17 @@ class _AdminLoginScreenState extends State<AdminLoginScreen> {
             email: _emailController.text.trim(),
             password: _passwordController.text,
           );
-    } catch (_) {
+    } catch (e, stack) {
+      FlutterError.reportError(
+        FlutterErrorDetails(exception: e, stack: stack, library: 'admin login'),
+      );
       error = 'Something went wrong. Please try again.';
     }
 
     if (!mounted) return;
 
     if (error == null) {
-      // Success: go to the role picker and clear the stack.
+      TextInput.finishAutofillContext(); // offer to save credentials
       Navigator.of(context).pushNamedAndRemoveUntil(
         AppRoutes.adminRoleSelect,
         (route) => false,
@@ -166,117 +180,137 @@ class _AdminLoginScreenState extends State<AdminLoginScreen> {
     }
   }
 
+  void _clearError() {
+    if (_errorMessage != null) setState(() => _errorMessage = null);
+  }
+
   void _backToLogin() =>
       Navigator.of(context).pushReplacementNamed(AppRoutes.login);
+
+  static String? _validateEmail(String? value) {
+    final email = value?.trim() ?? '';
+    if (email.isEmpty) return 'Enter your email address';
+    return _emailPattern.hasMatch(email) ? null : 'Enter a valid email address';
+  }
+
+  static String? _validatePassword(String? value) =>
+      value == null || value.isEmpty ? 'Enter your password' : null;
 
   // ─── Build ────────────────────────────────────────────────────────────────
 
   @override
   Widget build(BuildContext context) {
+    final screen = MediaQuery.sizeOf(context);
+    final topInset = MediaQuery.paddingOf(context).top;
+    final short = screen.height < _shortScreenHeight;
+    // Based on screen height, so it doesn't jump when the keyboard opens.
+    final artHeight =
+        short ? 0.0 : (screen.height * 0.18).clamp(88.0, 144.0).toDouble();
+
     return Scaffold(
       resizeToAvoidBottomInset: true,
       backgroundColor: AppColors.surface,
-      body: LayoutBuilder(
-        builder: (context, constraints) {
-          final wide = constraints.maxWidth >= _wideBreakpoint;
-          final compact = constraints.maxWidth < _compactBreakpoint;
+      body: AnnotatedRegion<SystemUiOverlayStyle>(
+        value: _overlayStyle,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final hPad = constraints.maxWidth < _compactBreakpoint
+                    ? AppSizes.base
+                    : AppSizes.screenPaddingH;
 
-          if (!wide) {
-            return AnnotatedRegion<SystemUiOverlayStyle>(
-              value: SystemUiOverlayStyle.dark,
-              child: SafeArea(child: _buildFormPane(compact: compact)),
-            );
-          }
-
-          return AnnotatedRegion<SystemUiOverlayStyle>(
-            value: SystemUiOverlayStyle.light,
-            child: Row(
-              children: [
-                const Expanded(flex: 5, child: _BrandPanel()),
-                Expanded(
-                  flex: 6,
-                  child: SafeArea(
-                    left: false,
-                    child: _buildFormPane(compact: false),
-                  ),
-                ),
-              ],
-            ),
-          );
-        },
-      ),
-    );
-  }
-
-  /// Card-free column: heading → form → back link → notice.
-  Widget _buildFormPane({required bool compact}) {
-    final textTheme = Theme.of(context).textTheme;
-    final hPad = compact ? AppSizes.base : AppSizes.screenPaddingH;
-
-    return LayoutBuilder(
-      builder: (context, constraints) => SingleChildScrollView(
-        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-        physics: const BouncingScrollPhysics(),
-        padding: EdgeInsets.fromLTRB(hPad, AppSizes.lg, hPad, AppSizes.lg),
-        child: ConstrainedBox(
-          constraints: BoxConstraints(
-            minHeight: (constraints.maxHeight - AppSizes.lg * 2)
-                .clamp(0.0, double.infinity)
-                .toDouble(),
-          ),
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: _formMaxWidth),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const Align(
-                    alignment: Alignment.centerLeft,
-                    child: _IconChip(icon: LucideIcons.shieldCheck),
-                  ),
-                  const SizedBox(height: 24),
-                  Text(
-                    'Admin Login',
-                    style: textTheme.headlineMedium?.copyWith(
-                      color: AppColors.textDark,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: -0.6,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    'Sign in to access the admin panel',
-                    style: textTheme.bodyLarge?.copyWith(
-                      color: AppColors.textMuted,
-                      height: 1.4,
-                    ),
-                  ),
-                  const SizedBox(height: 32),
-                  _buildForm(),
-                  const SizedBox(height: 20),
-                  Center(
-                    child: TextButton.icon(
-                      onPressed: _isLoading ? null : _backToLogin,
-                      icon: const Icon(LucideIcons.arrowLeft, size: 16),
-                      label: const Text('Back to Login'),
-                      style: TextButton.styleFrom(
-                        minimumSize: const Size(0, 44),
-                        foregroundColor: _deepIndigo,
-                        textStyle: const TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w700,
+                return Center(
+                  child: ConstrainedBox(
+                    constraints:
+                        const BoxConstraints(maxWidth: _maxContentWidth),
+                    child: SingleChildScrollView(
+                      controller: _scrollController,
+                      keyboardDismissBehavior:
+                          ScrollViewKeyboardDismissBehavior.onDrag,
+                      physics: const ClampingScrollPhysics(),
+                      child: ConstrainedBox(
+                        constraints:
+                            BoxConstraints(minHeight: constraints.maxHeight),
+                        child: ColoredBox(
+                          color: Colors.white,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              _Hero(
+                                title: 'Admin Login',
+                                subtitle: 'Sign in to access the admin panel',
+                                artHeight: artHeight,
+                                topPadding: short ? 12 : 24,
+                              ),
+                              // Keeps content clear of notches and nav bars.
+                              SafeArea(
+                                top: false,
+                                child: Padding(
+                                  padding: EdgeInsets.symmetric(
+                                    horizontal: hPad,
+                                    vertical: AppSizes.lg,
+                                  ),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    children: [
+                                      _buildForm(),
+                                      const SizedBox(height: 18),
+                                      _buildBackButton(),
+                                      const SizedBox(height: 10),
+                                      const _AuthorizedNotice(),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     ),
                   ),
-                  const SizedBox(height: 12),
-                  const Divider(color: AppColors.borderLight, height: 1),
-                  const SizedBox(height: 16),
-                  const _AuthorizedNotice(),
-                ],
+                );
+              },
+            ),
+            // Keeps the white status bar icons readable over white content.
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              height: topInset,
+              child: IgnorePointer(
+                child: ListenableBuilder(
+                  listenable: _scrollController,
+                  builder: (context, child) {
+                    final visible = screen.width > _maxContentWidth ||
+                        (_scrollController.hasClients &&
+                            _scrollController.offset > 0);
+                    return Opacity(opacity: visible ? 1 : 0, child: child);
+                  },
+                  child: const ColoredBox(color: _topIndigo),
+                ),
               ),
             ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildBackButton() {
+    return Center(
+      child: TextButton.icon(
+        onPressed: _isLoading ? null : _backToLogin,
+        icon: const Icon(LucideIcons.arrowLeft, size: 16),
+        label: const Text('Back to Login'),
+        style: TextButton.styleFrom(
+          minimumSize: const Size(0, 48),
+          foregroundColor: _deepIndigo,
+          textStyle: const TextStyle(
+            fontSize: 14,
+            fontWeight: FontWeight.w700,
           ),
         ),
       ),
@@ -286,41 +320,65 @@ class _AdminLoginScreenState extends State<AdminLoginScreen> {
   Widget _buildForm() {
     return Form(
       key: _formKey,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          AnimatedSize(
-            duration: const Duration(milliseconds: 200),
-            curve: Curves.easeOut,
-            child: _errorMessage == null
-                ? const SizedBox(width: double.infinity)
-                : Padding(
-                    padding: const EdgeInsets.only(bottom: 20),
-                    child: _ErrorMessage(message: _errorMessage!),
-                  ),
-          ),
-          TextFormField(
-            controller: _emailController,
-            keyboardType: TextInputType.emailAddress,
-            textInputAction: TextInputAction.next,
-            style: _fieldTextStyle,
-            decoration: _fieldDecoration(
-              label: 'Email address',
-              icon: LucideIcons.mail,
+      child: AutofillGroup(
+        // Only save credentials after a successful login.
+        onDisposeAction: AutofillContextAction.cancel,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const _FieldLabel('Email address'),
+            AuthFieldBorderError(
+              validator: _validateEmail,
+              builder: (context, fieldKey, validator, clearFieldError) =>
+                  TextFormField(
+                key: fieldKey,
+                controller: _emailController,
+                readOnly: _isLoading,
+                keyboardType: TextInputType.emailAddress,
+                textInputAction: TextInputAction.next,
+                autofillHints: const [AutofillHints.email],
+                autocorrect: false,
+                enableSuggestions: false,
+                scrollPadding: const EdgeInsets.only(bottom: 120),
+                onChanged: (_) {
+                  clearFieldError();
+                  _clearError();
+                },
+                style: _fieldTextStyle,
+                decoration: _fieldDecoration(
+                  hint: 'Enter the Email',
+                  icon: LucideIcons.mail,
+                ),
+                validator: validator,
+              ),
             ),
-          ),
-          const SizedBox(height: 16),
-          _PasswordField(
-            controller: _passwordController,
-            onSubmitted: _handleLogin,
-          ),
-          const SizedBox(height: 28),
-          _PrimaryButton(
-            label: 'Login as Admin',
-            loading: _isLoading,
-            onPressed: _isLoading ? null : _handleLogin,
-          ),
-        ],
+            const SizedBox(height: 16),
+            const _FieldLabel('Password'),
+            _PasswordField(
+              controller: _passwordController,
+              readOnly: _isLoading,
+              validator: _validatePassword,
+              onChanged: (_) => _clearError(),
+              onSubmitted: _handleLogin,
+            ),
+            AnimatedSize(
+              duration: const Duration(milliseconds: 200),
+              curve: Curves.easeOut,
+              child: _errorMessage == null
+                  ? const SizedBox(width: double.infinity)
+                  : Padding(
+                      padding: const EdgeInsets.only(top: 14),
+                      child: _ErrorMessage(message: _errorMessage!),
+                    ),
+            ),
+            const SizedBox(height: 24),
+            _PrimaryButton(
+              label: 'Login as Admin',
+              loading: _isLoading,
+              onPressed: _isLoading ? null : _handleLogin,
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -330,42 +388,40 @@ class _AdminLoginScreenState extends State<AdminLoginScreen> {
 
 OutlineInputBorder _border(Color color, [double width = 1]) =>
     OutlineInputBorder(
-      borderRadius: BorderRadius.circular(AppSizes.radiusLg),
+      borderRadius: BorderRadius.circular(32),
       borderSide: BorderSide(color: color, width: width),
     );
 
 InputDecoration _fieldDecoration({
-  required String label,
+  required String hint,
   required IconData icon,
-  String? hint,
   Widget? suffixIcon,
 }) =>
     InputDecoration(
-      labelText: label,
       hintText: hint,
-      hintStyle: const TextStyle(color: AppColors.textPlaceholder),
-      labelStyle: const TextStyle(
-        color: AppColors.textLabel,
-        fontSize: 14,
+      hintStyle: const TextStyle(
+        color: AppColors.textPlaceholder,
+        fontSize: 15,
         fontWeight: FontWeight.w500,
       ),
-      floatingLabelStyle: const TextStyle(
-        color: _deepIndigo,
-        fontSize: 13,
-        fontWeight: FontWeight.w700,
-      ),
       prefixIcon: Padding(
-        padding: const EdgeInsets.only(left: 14, right: 10),
-        child: Icon(icon, size: 19, color: _headerIndigo),
+        padding: const EdgeInsets.only(left: 18, right: 12),
+        child: Icon(icon, size: 19, color: _deepIndigo),
       ),
-      prefixIconConstraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+      prefixIconConstraints: const BoxConstraints(minWidth: 0, minHeight: 52),
       suffixIcon: suffixIcon,
       filled: true,
       fillColor: _lavenderFill,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 18),
-      border: _border(Colors.transparent),
-      enabledBorder: _border(Colors.transparent),
-      disabledBorder: _border(Colors.transparent),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 18),
+      errorMaxLines: 1,
+      errorStyle: const TextStyle(
+        color: Colors.transparent,
+        fontSize: 0,
+        height: 0,
+      ),
+      border: _border(_inputBorder),
+      enabledBorder: _border(_inputBorder),
+      disabledBorder: _border(_inputBorder),
       focusedBorder: _border(_deepIndigo, 1.6),
       errorBorder: _border(AppColors.error),
       focusedErrorBorder: _border(AppColors.error, 1.6),
@@ -373,13 +429,42 @@ InputDecoration _fieldDecoration({
 
 // ─── Presentational widgets ──────────────────────────────────────────────────
 
-/// Password field that owns its visibility state, so toggling the eye icon
-/// rebuilds only this field instead of the whole screen.
+class _FieldLabel extends StatelessWidget {
+  const _FieldLabel(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(left: 16, bottom: 8),
+      child: Text(
+        text,
+        style: const TextStyle(
+          color: AppColors.textDark,
+          fontSize: 13.5,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+    );
+  }
+}
+
+/// Owns its visibility state, so the eye toggle rebuilds only this field.
 class _PasswordField extends StatefulWidget {
-  const _PasswordField({required this.controller, required this.onSubmitted});
+  const _PasswordField({
+    required this.controller,
+    required this.readOnly,
+    required this.onChanged,
+    required this.onSubmitted,
+    this.validator,
+  });
 
   final TextEditingController controller;
+  final bool readOnly;
+  final ValueChanged<String> onChanged;
   final VoidCallback onSubmitted;
+  final FormFieldValidator<String>? validator;
 
   @override
   State<_PasswordField> createState() => _PasswordFieldState();
@@ -390,23 +475,37 @@ class _PasswordFieldState extends State<_PasswordField> {
 
   @override
   Widget build(BuildContext context) {
-    return TextFormField(
-      controller: widget.controller,
-      obscureText: _obscure,
-      textInputAction: TextInputAction.done,
-      onFieldSubmitted: (_) => widget.onSubmitted(),
-      style: _fieldTextStyle,
-      decoration: _fieldDecoration(
-        label: 'Password',
-        hint: '••••••••',
-        icon: LucideIcons.lock,
-        suffixIcon: IconButton(
-          tooltip: _obscure ? 'Show password' : 'Hide password',
-          onPressed: () => setState(() => _obscure = !_obscure),
-          icon: Icon(
-            _obscure ? LucideIcons.eye : LucideIcons.eyeOff,
-            size: 20,
-            color: AppColors.textMuted,
+    return AuthFieldBorderError(
+      validator: widget.validator,
+      builder: (context, fieldKey, validator, clearFieldError) => TextFormField(
+        key: fieldKey,
+        controller: widget.controller,
+        readOnly: widget.readOnly,
+        obscureText: _obscure,
+        keyboardType: TextInputType.visiblePassword,
+        textInputAction: TextInputAction.done,
+        autofillHints: const [AutofillHints.password],
+        autocorrect: false,
+        enableSuggestions: false,
+        scrollPadding: const EdgeInsets.only(bottom: 120),
+        validator: validator,
+        onChanged: (value) {
+          clearFieldError();
+          widget.onChanged(value);
+        },
+        onFieldSubmitted: (_) => widget.onSubmitted(),
+        style: _fieldTextStyle,
+        decoration: _fieldDecoration(
+          hint: '••••••••',
+          icon: LucideIcons.lock,
+          suffixIcon: IconButton(
+            tooltip: _obscure ? 'Show password' : 'Hide password',
+            onPressed: () => setState(() => _obscure = !_obscure),
+            icon: Icon(
+              _obscure ? LucideIcons.eye : LucideIcons.eyeOff,
+              size: 20,
+              color: AppColors.textDark,
+            ),
           ),
         ),
       ),
@@ -414,25 +513,178 @@ class _PasswordFieldState extends State<_PasswordField> {
   }
 }
 
-class _IconChip extends StatelessWidget {
-  const _IconChip({required this.icon});
+/// Gradient header with illustration, title, subtitle and an arched bottom.
+class _Hero extends StatelessWidget {
+  const _Hero({
+    required this.title,
+    required this.subtitle,
+    required this.artHeight,
+    required this.topPadding,
+  });
 
-  final IconData icon;
+  final String title;
+  final String subtitle;
+  final double artHeight; // 0 hides the illustration
+  final double topPadding;
 
   @override
   Widget build(BuildContext context) {
-    return ExcludeSemantics(
-      child: Container(
-        width: 56,
-        height: 56,
-        decoration: const BoxDecoration(
-          color: _lavenderChip,
-          borderRadius: BorderRadius.all(Radius.circular(16)),
+    final textTheme = Theme.of(context).textTheme;
+
+    return ClipPath(
+      clipper: const _ArchClipper(depth: _curveDepth),
+      child: DecoratedBox(
+        decoration: const BoxDecoration(gradient: _heroGradient),
+        child: Stack(
+          alignment: Alignment.topCenter,
+          children: [
+            const Positioned.fill(
+              child: IgnorePointer(
+                child: CustomPaint(painter: _RingsPainter()),
+              ),
+            ),
+            const Positioned.fill(
+              child: IgnorePointer(
+                child: CustomPaint(
+                  painter: _OuterArchPainter(depth: _curveDepth),
+                ),
+              ),
+            ),
+            SafeArea(
+              bottom: false,
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(
+                  24,
+                  topPadding,
+                  24,
+                  _curveDepth + 28,
+                ),
+                child: SizedBox(
+                  width: double.infinity,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (artHeight > 0) ...[
+                        ExcludeSemantics(
+                          child: Padding(
+                            padding: const EdgeInsets.only(left: 32),
+                            child: SvgPicture.asset(
+                              _illustrationAsset,
+                              height: artHeight,
+                              fit: BoxFit.contain,
+                              placeholderBuilder: (_) =>
+                                  SizedBox(height: artHeight),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 14),
+                      ],
+                      Semantics(
+                        header: true,
+                        child: Text(
+                          title,
+                          textAlign: TextAlign.center,
+                          style: textTheme.headlineSmall?.copyWith(
+                            color: Colors.white,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: -0.4,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        subtitle,
+                        textAlign: TextAlign.center,
+                        style: textTheme.bodyMedium?.copyWith(
+                          color: _white86,
+                          height: 1.4,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ],
         ),
-        child: Icon(icon, size: 26, color: _deepIndigo),
       ),
     );
   }
+}
+
+/// Concentric translucent rings behind the illustration.
+class _RingsPainter extends CustomPainter {
+  const _RingsPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width / 2, size.height * 0.30);
+    final fill = Paint()..color = _white05;
+    final stroke = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1
+      ..color = _white10;
+
+    for (final r in const [80.0, 125.0, 175.0]) {
+      canvas.drawCircle(center, r, fill);
+      canvas.drawCircle(center, r, stroke);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _RingsPainter oldDelegate) => false;
+}
+
+/// Translucent lavender arch peeking just above the white arch.
+class _OuterArchPainter extends CustomPainter {
+  const _OuterArchPainter({required this.depth});
+
+  final double depth;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final path = Path()
+      ..moveTo(0, size.height)
+      ..lineTo(0, size.height - 6)
+      ..quadraticBezierTo(
+        size.width / 2,
+        size.height - 6 - (depth + 2) * 2,
+        size.width,
+        size.height - 6,
+      )
+      ..lineTo(size.width, size.height)
+      ..close();
+    canvas.drawPath(path, Paint()..color = _lavenderArch40);
+  }
+
+  @override
+  bool shouldRepaint(covariant _OuterArchPainter oldDelegate) =>
+      oldDelegate.depth != depth;
+}
+
+/// Clips the bottom edge so the white body arches up in the middle.
+class _ArchClipper extends CustomClipper<Path> {
+  const _ArchClipper({required this.depth});
+
+  final double depth;
+
+  @override
+  Path getClip(Size size) {
+    return Path()
+      ..lineTo(0, size.height)
+      ..quadraticBezierTo(
+        size.width / 2,
+        size.height - depth * 2,
+        size.width,
+        size.height,
+      )
+      ..lineTo(size.width, 0)
+      ..close();
+  }
+
+  @override
+  bool shouldReclip(covariant _ArchClipper oldClipper) =>
+      oldClipper.depth != depth;
 }
 
 class _AuthorizedNotice extends StatelessWidget {
@@ -445,97 +697,18 @@ class _AuthorizedNotice extends StatelessWidget {
       children: [
         Icon(LucideIcons.shieldCheck, size: 14, color: AppColors.textMuted),
         SizedBox(width: 6),
-        Text(
-          'Authorized personnel only',
-          style: TextStyle(
-            color: AppColors.textMuted,
-            fontSize: 12.5,
-            fontWeight: FontWeight.w500,
+        Flexible(
+          child: Text(
+            'Authorized personnel only',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: AppColors.textMuted,
+              fontSize: 12.5,
+              fontWeight: FontWeight.w500,
+            ),
           ),
         ),
       ],
-    );
-  }
-}
-
-/// Full-height indigo panel with the logo, shown beside the form on wide
-/// screens only. The logo is hidden entirely if it fails to load.
-class _BrandPanel extends StatelessWidget {
-  const _BrandPanel();
-
-  @override
-  Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-
-    return DecoratedBox(
-      decoration: const BoxDecoration(gradient: _indigoGradient),
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          const Positioned(
-            top: -100,
-            right: -80,
-            child: _SoftCircle(size: 280, color: _white08),
-          ),
-          const Positioned(
-            bottom: -120,
-            left: -60,
-            child: _SoftCircle(size: 300, color: _white06),
-          ),
-          SafeArea(
-            right: false,
-            child: Padding(
-              padding: const EdgeInsets.all(AppSizes.xxl),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Image.asset(
-                    _logoAsset,
-                    width: 180,
-                    height: 180,
-                    fit: BoxFit.contain,
-                    semanticLabel: 'Sherize',
-                    errorBuilder: (_, __, ___) => const SizedBox.shrink(),
-                  ),
-                  const SizedBox(height: AppSizes.lg),
-                  Text(
-                    'Admin Panel',
-                    style: textTheme.headlineMedium?.copyWith(
-                      color: Colors.white,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: -0.6,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    'Manage your Sherize workspace securely.',
-                    style: textTheme.bodyLarge?.copyWith(color: _white84),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _SoftCircle extends StatelessWidget {
-  const _SoftCircle({required this.size, required this.color});
-
-  final double size;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    return IgnorePointer(
-      child: Container(
-        width: size,
-        height: size,
-        decoration: BoxDecoration(shape: BoxShape.circle, color: color),
-      ),
     );
   }
 }
@@ -618,7 +791,7 @@ class _PrimaryButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final radius = BorderRadius.circular(AppSizes.radiusLg);
+    final radius = BorderRadius.circular(32);
 
     return Semantics(
       button: true,
@@ -638,24 +811,31 @@ class _PrimaryButton extends StatelessWidget {
             borderRadius: radius,
             splashColor: _white12,
             highlightColor: _white06Highlight,
-            child: Center(
-              child: AnimatedSwitcher(
-                duration: const Duration(milliseconds: 180),
-                child: loading
-                    ? _loadingIndicator
-                    : Row(
-                        key: const ValueKey('label'),
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(label, style: _labelStyle),
-                          const SizedBox(width: 8),
-                          const Icon(
-                            Icons.arrow_forward_rounded,
-                            color: Colors.white,
-                            size: 20,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Center(
+                child: AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 180),
+                  child: loading
+                      ? _loadingIndicator
+                      // Shrinks instead of overflowing with large fonts.
+                      : FittedBox(
+                          key: const ValueKey('label'),
+                          fit: BoxFit.scaleDown,
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(label, style: _labelStyle),
+                              const SizedBox(width: 8),
+                              const Icon(
+                                Icons.arrow_forward_rounded,
+                                color: Colors.white,
+                                size: 20,
+                              ),
+                            ],
                           ),
-                        ],
-                      ),
+                        ),
+                ),
               ),
             ),
           ),
