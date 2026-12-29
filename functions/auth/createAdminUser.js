@@ -13,6 +13,7 @@
 const functions = require("firebase-functions/v1");
 const admin = require("firebase-admin");
 const { generateUniqueFriendlyId } = require("../utils/friendlyId");
+const { validateRole } = require("../utils/validateAdmin");
 
 const ALLOWED_ROLES = ["task_review_admin", "kyc_admin", "support_admin", "team_leader", "super_admin"];
 
@@ -29,13 +30,7 @@ exports.createAdminUser = functions.https.onCall(async (data, context) => {
         throw new functions.https.HttpsError("unauthenticated", "You must be signed in.");
     }
 
-    const callerRole = context.auth.token.role;
-    if (callerRole !== "super_admin" && callerRole !== "admin") {
-        throw new functions.https.HttpsError(
-            "permission-denied",
-            "Only super admins can create administrator accounts."
-        );
-    }
+    await validateRole(admin.firestore(), context.auth.uid, ["super_admin", "admin"]);
 
     // ── Input validation ─────────────────────────────────────────
     const { email, password, fullName } = data;
@@ -96,10 +91,10 @@ exports.createAdminUser = functions.https.onCall(async (data, context) => {
     // Every admin except the super admin gets a friendly ADM-XXXX id so the
     // portal can reference them without exposing the raw Firestore uid.
     let adminId = null;
-    if (role !== "super_admin") {
-        adminId = await generateUniqueFriendlyId("ADM", { collection: "users", field: "adminId" });
-    }
     try {
+        if (role !== "super_admin") {
+            adminId = await generateUniqueFriendlyId("ADM", { collection: "users", field: "adminId" });
+        }
         await admin.firestore().collection("users").doc(newUid).set({
             uid: newUid,
             email,
@@ -113,8 +108,9 @@ exports.createAdminUser = functions.https.onCall(async (data, context) => {
             createdAt: admin.firestore.FieldValue.serverTimestamp(),
         });
     } catch (err) {
-        // Clean up auth user if Firestore write fails
+        // Clean up the newly created auth user (and any partial doc) if ID generation or Firestore write fails
         await admin.auth().deleteUser(newUid).catch(() => {});
+        await admin.firestore().collection("users").doc(newUid).delete().catch(() => {});
         throw new functions.https.HttpsError("internal", `Failed to write user document: ${err.message}`);
     }
 

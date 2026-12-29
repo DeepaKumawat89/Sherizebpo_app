@@ -149,6 +149,47 @@ function buildEmailVerificationHtml(otp) {
 </html>`;
 }
 
+const NON_EMPLOYEE_ROLES = new Set([
+    "admin",
+    "super_admin",
+    "task_review_admin",
+    "kyc_admin",
+    "payment_admin",
+    "support_admin",
+    "developer",
+    "team_leader",
+    "team_lead",
+    "client",
+]);
+
+async function assertEmployeeSignupCaller(uid) {
+    const db = admin.firestore();
+    const [clientSnap, userSnap] = await Promise.all([
+        db.collection("clients").doc(uid).get(),
+        db.collection("users").doc(uid).get(),
+    ]);
+
+    if (clientSnap.exists) {
+        throw new functions.https.HttpsError(
+            "permission-denied",
+            "Client accounts cannot register as employees."
+        );
+    }
+
+    if (userSnap.exists) {
+        const data = userSnap.data() || {};
+        const roles = [data.role, ...(Array.isArray(data.roles) ? data.roles : [])]
+            .filter(Boolean)
+            .map((r) => String(r).trim().toLowerCase());
+        if (roles.some((r) => NON_EMPLOYEE_ROLES.has(r))) {
+            throw new functions.https.HttpsError(
+                "permission-denied",
+                "Only employee accounts can use this registration flow."
+            );
+        }
+    }
+}
+
 // ═══════════════════════════════════════════════════════════════
 // CALLABLE: sendEmailOtp
 // ───────────────────────────────────────────────────────────────
@@ -161,6 +202,7 @@ exports.sendEmailOtp = functions
             }
 
         const uid = context.auth.uid;
+        await assertEmployeeSignupCaller(uid);
         const email = (data.email || "").trim().toLowerCase();
 
         if (!email || !/^[\w.-]+@([\w-]+\.)+[\w-]{2,4}$/.test(email)) {
@@ -246,6 +288,7 @@ exports.verifyEmailOtp = functions.https.onCall(async (data, context) => {
         }
 
         const uid = context.auth.uid;
+        await assertEmployeeSignupCaller(uid);
         const otp = (data.otp || "").trim();
         const email = (data.email || "").trim().toLowerCase();
         const fullName = (data.fullName || "").trim();

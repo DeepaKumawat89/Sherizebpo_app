@@ -50,6 +50,14 @@ async function validateAdmin(db, uid) {
   }
 
   const userData = userDoc.data();
+  if (userData.isActive === false) {
+    console.error(`Admin validation failed: user ${uid} is inactive`);
+    throw new functions.https.HttpsError(
+      "permission-denied",
+      "This administrator account has been deactivated."
+    );
+  }
+
   // Consider the primary role AND every role in the multi-role `roles` array.
   const effectiveRoles = rolesOf(userData);
 
@@ -89,7 +97,12 @@ async function validateRole(db, uid, allowedRoles) {
     console.error(`Role validation failed: user ${uid} not found`);
     throw new functions.https.HttpsError("not-found", "User profile not found.");
   }
-  const effectiveRoles = rolesOf(userDoc.data());
+  const userData = userDoc.data();
+  if (userData.isActive === false) {
+    console.error(`Role validation failed: user ${uid} is inactive`);
+    throw new functions.https.HttpsError("permission-denied", "This administrator account has been deactivated.");
+  }
+  const effectiveRoles = rolesOf(userData);
   if (!effectiveRoles.some((r) => allowedRoles.includes(r))) {
     console.error(`Role validation failed: user ${uid} has roles [${effectiveRoles.join(", ")}], needs one of [${allowedRoles.join(", ")}]`);
     throw new functions.https.HttpsError("permission-denied", "Access denied. You do not have permission for this action.");

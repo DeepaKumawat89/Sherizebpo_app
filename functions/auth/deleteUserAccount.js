@@ -18,6 +18,7 @@
 
 const functions = require("firebase-functions/v1");
 const admin = require("firebase-admin");
+const { validateRole } = require("../utils/validateAdmin");
 
 exports.deleteUserAccount = functions.https.onCall(async (data, context) => {
     // ── Auth check ───────────────────────────────────────────────
@@ -25,48 +26,69 @@ exports.deleteUserAccount = functions.https.onCall(async (data, context) => {
         throw new functions.https.HttpsError("unauthenticated", "You must be signed in.");
     }
 
-    const callerRole = context.auth.token.role;
-    if (callerRole !== "super_admin" && callerRole !== "admin") {
-        throw new functions.https.HttpsError(
-            "permission-denied",
-            "Only super admins can delete user accounts."
-        );
-    }
+    await validateRole(admin.firestore(), context.auth.uid, ["super_admin", "admin"]);
 
     // ── Input validation ─────────────────────────────────────────
-    const { uid } = data || {};
+    const targetUid = typeof data?.uid === "string" ? data.uid.trim() : "";
 
-    if (!uid || typeof uid !== "string") {
+    if (!targetUid) {
         throw new functions.https.HttpsError("invalid-argument", "A valid 'uid' is required.");
     }
 
     // Prevent a super admin from deleting their own account.
-    if (uid === context.auth.uid) {
+    if (targetUid === context.auth.uid) {
         throw new functions.https.HttpsError(
             "failed-precondition",
             "You cannot delete your own account."
         );
     }
 
-    // ── Delete the Firestore user document ───────────────────────
-    // Admin SDK bypasses all Firestore rules, so no permission issues.
-    try {
-        await admin.firestore().collection("users").doc(uid).delete();
-    } catch (err) {
-        throw new functions.https.HttpsError("internal", `Failed to delete user document: ${err.message}`);
-    }
+    const db = admin.firestore();
+    const userRef = db.collection("users").doc(targetUid);
+    const userSnap = await userRef.get();
 
-    // ── Delete the Firebase Auth account ─────────────────────────
-    // If the auth record is already gone, treat it as success.
+    // ── 1. Delete the Firebase Auth account first ────────────────
+    // Removing Auth before Firestore ensures a failed Auth deletion leaves
+    // both records intact (no orphaned Auth account hidden from the UI).
+    // If the Auth record is already gone, treat it as already deleted so
+    // retries can finish cleaning up Firestore.
     try {
-        await admin.auth().deleteUser(uid);
+        await admin.auth().deleteUser(targetUid);
     } catch (err) {
         if (err.code !== "auth/user-not-found") {
-            throw new functions.https.HttpsError("internal", `Failed to delete auth account: ${err.message}`);
+            throw new functions.https.HttpsError(
+                "internal",
+                `Failed to delete auth account: ${err.message}`
+            );
         }
     }
 
-    console.log(`[deleteUserAccount] Deleted user ${uid} by: ${context.auth.uid}`);
+    // ── 2. Delete the Firestore user document ────────────────────
+    // If Firestore deletion fails after Auth is removed, the Auth account is
+    // already deactivated/gone and the user remains visible in the directory
+    // so an admin can safely retry deleteUserAccount (idempotent on Auth).
+    if (userSnap.exists) {
+        try {
+            await userRef.delete();
+        } catch (err) {
+            console.error(
+                `[deleteUserAccount] Auth deleted for ${targetUid}, but Firestore delete failed: ${err.message}`
+            );
+            await userRef.set({
+                isActive: false,
+                deletionPending: true,
+                deletionError: err.message,
+                deletionAttemptedBy: context.auth.uid,
+                deletionAttemptedAt: admin.firestore.FieldValue.serverTimestamp(),
+            }, { merge: true }).catch(() => {});
+            throw new functions.https.HttpsError(
+                "internal",
+                `Authentication account was removed, but deleting the user profile failed: ${err.message}. Please retry deletion.`
+            );
+        }
+    }
 
-    return { uid, success: true };
+    console.log(`[deleteUserAccount] Deleted user ${targetUid} by: ${context.auth.uid}`);
+
+    return { uid: targetUid, success: true };
 });

@@ -13,10 +13,22 @@ const STORAGE_BUCKET = emulatorConfig.storageBucket || 'sherize-bpo.firebasestor
 const JOB_RESUME_FUNCTION_REGION = 'us-central1';
 const bucket = () => getStorage().bucket(STORAGE_BUCKET);
 
+const SUPER_ADMIN_ROLES = new Set(['super_admin', 'admin', 'developer']);
+
 async function requireSuperAdmin(request) {
   if (!request.auth) throw new HttpsError('unauthenticated', 'Sign in is required.');
   const user = await db.doc(`users/${request.auth.uid}`).get();
-  if (!user.exists || user.get('role') !== 'super_admin') throw new HttpsError('permission-denied', 'Super Admin access is required.');
+  const data = user.exists ? (user.data() || {}) : null;
+  if (!data || data.isActive === false) {
+    throw new HttpsError('permission-denied', 'Super Admin access is required.');
+  }
+  const role = typeof data.role === 'string' ? data.role.trim().toLowerCase() : '';
+  const roles = Array.isArray(data.roles)
+    ? data.roles.map(value => String(value || '').trim().toLowerCase())
+    : [];
+  if (!SUPER_ADMIN_ROLES.has(role) && !roles.some(item => SUPER_ADMIN_ROLES.has(item))) {
+    throw new HttpsError('permission-denied', 'Super Admin access is required.');
+  }
   return { uid: request.auth.uid, email: request.auth.token.email || null };
 }
 

@@ -659,9 +659,23 @@ class AuthService extends ChangeNotifier {
       }
 
       final data = userDoc.data()!;
-      final role = (data['role'] ?? '').toString().toLowerCase();
+      if (data['isActive'] == false) {
+        await _auth.signOut();
+        _isLoading = false;
+        notifyListeners();
+        return 'This account has been disabled.';
+      }
 
-      final validAdminRoles = [
+      final role = (data['role'] ?? '').toString().trim().toLowerCase();
+      final roles = (data['roles'] is List)
+          ? (data['roles'] as List)
+              .map((r) => (r ?? '').toString().trim().toLowerCase())
+              .where((r) => r.isNotEmpty)
+              .toList()
+          : <String>[];
+      final effectiveRoles = <String>{if (role.isNotEmpty) role, ...roles};
+
+      const validAdminRoles = [
         'admin',
         'super_admin',
         'task_review_admin',
@@ -669,7 +683,7 @@ class AuthService extends ChangeNotifier {
         'payment_admin',
         'support_admin'
       ];
-      if (!validAdminRoles.contains(role)) {
+      if (!effectiveRoles.any(validAdminRoles.contains)) {
         await _auth.signOut();
         _isLoading = false;
         notifyListeners();

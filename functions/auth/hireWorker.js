@@ -24,6 +24,7 @@ const {
     allocateEmployeeId,
     idToEmail,
 } = require("../utils/employeeId");
+const { validateRole } = require("../utils/validateAdmin");
 
 // Workers log in with an automatically generated Employee ID — never an email.
 // Firebase Auth requires an email, so we map the ID to a stable internal
@@ -35,12 +36,8 @@ exports.hireWorker = functions.https.onCall(async (data, context) => {
     if (!context.auth) {
         throw new functions.https.HttpsError("unauthenticated", "You must be signed in.");
     }
-    const callerRole = context.auth.token.role;
-    const callerRoles = context.auth.token.roles || [];
-    const allowed = ["super_admin", "admin"];
-    if (!allowed.includes(callerRole) && !callerRoles.some((r) => allowed.includes(r))) {
-        throw new functions.https.HttpsError("permission-denied", "Only super admins can hire workers.");
-    }
+    const db = admin.firestore();
+    await validateRole(db, context.auth.uid, ["super_admin", "admin"]);
 
     // ── Input validation ─────────────────────────────────────────
     const password = data && typeof data.password === "string" ? data.password : "";
@@ -53,7 +50,6 @@ exports.hireWorker = functions.https.onCall(async (data, context) => {
         throw new functions.https.HttpsError("invalid-argument", "Password must be at least 6 characters.");
     }
 
-    const db = admin.firestore();
     const applicationRef = db.collection("job_applications").doc(applicationId);
     const applicationSnap = await applicationRef.get();
     if (!applicationSnap.exists) {

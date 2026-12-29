@@ -18,20 +18,34 @@ exports.syncUserClaims = functions.firestore
         }
 
         const dataAfter = change.after.data();
+        const isActive = dataAfter.isActive !== false;
 
-        const roleAfter = dataAfter.role || null;
+        const roleAfter = isActive ? (dataAfter.role || null) : null;
 
         // Normalise the roles array (multi-role support). Falls back to the
         // single primary role so single-role admins always have a roles claim.
-        const rolesAfter = Array.isArray(dataAfter.roles) && dataAfter.roles.length
-            ? dataAfter.roles
-            : (roleAfter ? [roleAfter] : []);
+        const rolesAfter = isActive
+            ? (Array.isArray(dataAfter.roles) && dataAfter.roles.length
+                ? dataAfter.roles
+                : (roleAfter ? [roleAfter] : []))
+            : [];
 
         try {
             // Reconcile against the ACTUAL current claims (not just the doc diff)
             // so re-saving an admin repairs stale claims left by older versions.
             const userRecord = await admin.auth().getUser(uid);
             const currentClaims = userRecord.customClaims || {};
+
+            // Keep Firebase Auth disabled state in sync with Firestore isActive,
+            // and revoke refresh tokens immediately upon deactivation.
+            if (!isActive && !userRecord.disabled) {
+                await admin.auth().updateUser(uid, { disabled: true });
+                await admin.auth().revokeRefreshTokens(uid);
+                console.log(`Disabled Auth account and revoked tokens for inactive user ${uid}`);
+            } else if (isActive && userRecord.disabled) {
+                await admin.auth().updateUser(uid, { disabled: false });
+                console.log(`Re-enabled Auth account for active user ${uid}`);
+            }
 
             const claimRole = currentClaims.role || null;
             const claimRoles = Array.isArray(currentClaims.roles) ? currentClaims.roles : [];

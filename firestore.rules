@@ -23,9 +23,15 @@ service cloud.firestore {
       return ('roles' in request.auth.token) ? request.auth.token.roles : [];
     }
 
+    function isUserActive() {
+      return isAuthenticated()
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('isActive', true) != false;
+    }
+
     function hasAnyRole(allowed) {
       let role = getRole();
-      return isAuthenticated() &&
+      return isUserActive() &&
         ((role != null && role in allowed) || getRoles().hasAny(allowed));
     }
 
@@ -163,10 +169,13 @@ service cloud.firestore {
       allow read: if isOwner(userId) || isAdmin()
         || (isTeamLeader() && resource.data.teamLeaderId == request.auth.uid);
 
-      // Users can create their own document on first login
-      // Super admins can create documents for any user (e.g. creating admin accounts)
+      // Self-signup is restricted to phone-authenticated employees (Flutter app
+      // & Employee Portal) who do not already hold a client account.
+      // Super admins can create documents for any user (e.g. creating admin accounts).
       allow create: if ((isOwner(userId)
-          && (!('role' in request.resource.data) || request.resource.data.role == 'worker')
+          && request.auth.token.firebase.sign_in_provider == 'phone'
+          && !exists(/databases/$(database)/documents/clients/$(request.auth.uid))
+          && request.resource.data.get('role', '') == 'worker'
           && (!('roles' in request.resource.data) || request.resource.data.roles.hasOnly(['worker'])))
         || isSuperAdmin())
         && !request.resource.data.keys().hasAny([
@@ -221,10 +230,13 @@ service cloud.firestore {
       // Clients can read their own profile; admins can read all
       allow read: if isOwner(clientId) || isAdmin();
 
-      // Account creation is limited to the exact onboarding payload used by
-      // the client portal. Approval, KYC, access, wallet, payment and billing
-      // fields can only be added later by trusted server/admin flows.
+      // Account creation is limited to email/password client self-signup from
+      // the Client Portal for UIDs without an existing users/{uid} profile.
+      // Approval, KYC, access, wallet, payment and billing fields can only be
+      // added later by trusted server/admin flows.
       allow create: if isOwner(clientId)
+        && request.auth.token.firebase.sign_in_provider == 'password'
+        && !exists(/databases/$(database)/documents/users/$(request.auth.uid))
         && request.resource.data.keys().hasAll([
           'clientId', 'email', 'accountType', 'status', 'createdAt'
         ])
