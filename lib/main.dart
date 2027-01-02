@@ -18,9 +18,11 @@ import 'routes.dart';
 import 'screens/settings/passcode_screen.dart';
 import 'screens/splash_screen.dart';
 import 'services/security_service.dart';
+import 'services/meta_attribution_service.dart';
 import 'services/services.dart';
 import 'widgets/app_update_gate.dart';
 import 'widgets/maintenance_overlay.dart';
+import 'widgets/meta_attribution_consent_banner.dart';
 
 /// Global keys used for navigation and snackbars outside the widget tree.
 final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
@@ -44,6 +46,10 @@ const FirebaseOptions _emulatorOptions = FirebaseOptions(
 void main() {
   ErrorLoggingService.runGuarded(() async {
     WidgetsFlutterBinding.ensureInitialized();
+
+    // Restore only a prior explicit allow choice. The service stays disabled
+    // unless the reviewed production activation build flag is enabled.
+    await MetaAttributionService.restoreConsent();
 
     await Firebase.initializeApp(
       options: _useEmulators
@@ -240,8 +246,8 @@ class _SherizeAppState extends State<SherizeApp> with WidgetsBindingObserver {
       ),
     );
     final isLocked = context.select<SecurityService, bool>((s) => s.isLocked);
-    final maintenance = context.select<PlatformSettingsService,
-        ({bool isChecking, bool isEnabled})>(
+    final maintenance = context
+        .select<PlatformSettingsService, ({bool isChecking, bool isEnabled})>(
       (s) => (
         isChecking: s.isCheckingMaintenanceStatus,
         isEnabled: s.maintenanceMode,
@@ -287,15 +293,14 @@ class _SherizeAppState extends State<SherizeApp> with WidgetsBindingObserver {
               if (shouldBlock)
                 MaintenanceOverlay(
                   isChecking: maintenance.isChecking,
-                  onCheckStatus: () => context
-                      .read<PlatformSettingsService>()
-                      .checkNow(),
+                  onCheckStatus: () =>
+                      context.read<PlatformSettingsService>().checkNow(),
                 ),
               if (isLocked) const _LockOverlay(),
             ],
           ),
         );
-        return workspace;
+        return MetaAttributionConsentBanner(child: workspace);
       },
     );
   }
@@ -315,7 +320,8 @@ class _SherizeAppState extends State<SherizeApp> with WidgetsBindingObserver {
       return const _RouteRedirect(route: AppRoutes.dashboard);
     }
     return _RouteRedirect(
-      route: routing.onboardingComplete ? AppRoutes.login : AppRoutes.onboarding,
+      route:
+          routing.onboardingComplete ? AppRoutes.login : AppRoutes.onboarding,
     );
   }
 }

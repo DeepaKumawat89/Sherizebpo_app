@@ -3,16 +3,17 @@ import 'package:flutter/services.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
- 
+
 import '../../core/constants/constants.dart';
 import '../../core/theme/app_decorations.dart';
 import '../../core/utils/snackbar_utils.dart';
 import '../../services/security_service.dart';
+import '../../services/meta_attribution_service.dart';
 import 'passcode_screen.dart';
- 
+
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({Key? key}) : super(key: key);
- 
+
   @override
   State<SettingsScreen> createState() => _SettingsScreenState();
 }
@@ -24,12 +25,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
       SnackBarUtils.showError('Could not open the app store');
     }
   }
- 
+
   Future<void> _requestAccountDeletion() async {
     final uri = Uri(
       scheme: 'mailto',
       path: AppConstants.supportEmail,
-      query: 'subject=${Uri.encodeComponent('Sherize account deletion request')}'
+      query:
+          'subject=${Uri.encodeComponent('Sherize account deletion request')}'
           '&body=${Uri.encodeComponent('Please delete my Sherize account and associated personal data.\n\nRegistered email or Employee ID: ')}',
     );
     bool launched;
@@ -43,11 +45,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
           'Could not open email. Contact ${AppConstants.supportEmail}.');
     }
   }
- 
+
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
- 
+
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: AppBar(
@@ -71,11 +73,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ),
         clipBehavior: Clip.antiAlias,
         titleTextStyle: Theme.of(context).textTheme.titleLarge?.copyWith(
-          color: Colors.white,
-          fontSize: 23,
-          fontWeight: FontWeight.w800,
-          letterSpacing: -0.5,
-        ),
+              color: Colors.white,
+              fontSize: 23,
+              fontWeight: FontWeight.w800,
+              letterSpacing: -0.5,
+            ),
         iconTheme: const IconThemeData(color: Colors.white),
       ),
       body: SingleChildScrollView(
@@ -122,8 +124,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             style: TextStyle(
                               fontWeight: FontWeight.w600,
                               fontSize: 16,
-                              color:
-                                  isDark ? Colors.white : AppColors.textDark,
+                              color: isDark ? Colors.white : AppColors.textDark,
                             )),
                         subtitle: Text(
                           security.isPasscodeEnabled
@@ -187,9 +188,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                               style: TextStyle(
                                 fontWeight: FontWeight.w600,
                                 fontSize: 16,
-                                color: isDark
-                                    ? Colors.white
-                                    : AppColors.textDark,
+                                color:
+                                    isDark ? Colors.white : AppColors.textDark,
                               )),
                           value: security.isBiometricsEnabled,
                           onChanged: security.isAuthenticating
@@ -198,9 +198,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                   final changed = await security
                                       .setBiometricsEnabled(value);
                                   if (!changed && context.mounted) {
-                                    SnackBarUtils.showError(
-                                        security.biometricError ??
-                                            'Unable to enable biometrics. Try again.');
+                                    SnackBarUtils.showError(security
+                                            .biometricError ??
+                                        'Unable to enable biometrics. Try again.');
                                   }
                                 },
                         ),
@@ -209,7 +209,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   },
                 ),
                 const SizedBox(height: AppSizes.xxl),
- 
                 _sectionLabel(
                   context,
                   'Support & About',
@@ -217,6 +216,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
                 const SizedBox(height: AppSizes.md),
                 _card(context, [
+                  _buildListTile(
+                    context: context,
+                    icon: LucideIcons.shieldCheck,
+                    title: 'Advertising Attribution',
+                    subtitle: 'Review or change your optional Meta consent',
+                    iconColor: AppColors.primary,
+                    iconBackgroundColor:
+                        AppColors.primary.withValues(alpha: 0.1),
+                    onTap: _manageAttributionConsent,
+                  ),
+                  _divider(isDark),
                   _buildListTile(
                     context: context,
                     icon: LucideIcons.star,
@@ -232,7 +242,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     context: context,
                     icon: LucideIcons.userX,
                     title: 'Request Account Deletion',
-                    subtitle: 'Delete your account and associated personal data',
+                    subtitle:
+                        'Delete your account and associated personal data',
                     iconColor: AppColors.error,
                     iconBackgroundColor: AppColors.error.withValues(alpha: 0.1),
                     onTap: _requestAccountDeletion,
@@ -240,7 +251,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ]),
                 const SizedBox(height: AppSizes.xl),
                 _buildVersionFooter(isDark),
- 
                 const SizedBox(height: AppSizes.xxl),
               ],
             ),
@@ -249,7 +259,40 @@ class _SettingsScreenState extends State<SettingsScreen> {
       ),
     );
   }
- 
+
+  Future<void> _manageAttributionConsent() async {
+    final choice = await MetaAttributionService.getConsent();
+    if (!mounted) return;
+    final selected = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Advertising attribution'),
+        content: Text(choice == null
+            ? 'If enabled for this app release, Meta can measure app installs and launches and receive related app event and device information, including the Android Advertising ID when available. Attribution is off by default until Sherize enables it for an approved release.'
+            : 'Your current choice is ${choice ? 'Allow' : 'Decline'}. If enabled for this app release, Meta can measure app installs and launches and receive related app event and device information. You can change this choice at any time.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Decline'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Allow'),
+          ),
+        ],
+      ),
+    );
+    if (selected == null) return;
+    try {
+      await MetaAttributionService.setConsent(selected);
+      if (mounted) SnackBarUtils.showSuccess('Attribution preference saved');
+    } catch (_) {
+      if (mounted) {
+        SnackBarUtils.showError('Could not save attribution preference');
+      }
+    }
+  }
+
   Widget _buildSettingsIntro(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     return Container(
@@ -397,7 +440,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       ),
     );
   }
- 
+
   Widget _divider(bool isDark) {
     return Divider(
       height: 1,
@@ -408,7 +451,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           : AppColors.border.withValues(alpha: 0.5),
     );
   }
- 
+
   Widget _iconTile({
     required bool isDark,
     required Widget child,
@@ -433,11 +476,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
       child: child,
     );
   }
- 
+
   Widget _card(BuildContext context, List<Widget> children) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final radius = BorderRadius.circular(AppSizes.radiusXl);
- 
+
     return Container(
       decoration: BoxDecoration(
         borderRadius: radius,
@@ -457,7 +500,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       ),
     );
   }
- 
+
   Widget _buildListTile({
     required BuildContext context,
     required IconData icon,
@@ -480,15 +523,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
       ),
       title: Text(title,
           style: TextStyle(
-             fontWeight: FontWeight.w700, 
+            fontWeight: FontWeight.w700,
             fontSize: 16,
             color: isDark ? Colors.white : AppColors.textDark,
           )),
-      subtitle: subtitle != null ? Text(subtitle, style: TextStyle(
-        fontSize: 13,
-        color: isDark ? Colors.white54 : AppColors.textMuted,
-        height: 1.35,
-      )) : null,
+      subtitle: subtitle != null
+          ? Text(subtitle,
+              style: TextStyle(
+                fontSize: 13,
+                color: isDark ? Colors.white54 : AppColors.textMuted,
+                height: 1.35,
+              ))
+          : null,
       trailing: Icon(
         LucideIcons.chevronRight,
         color: isDark ? Colors.white38 : AppColors.textLight,

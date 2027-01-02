@@ -82,6 +82,7 @@ app.*.map.json
 **/*secret*.json
 **/*secrets*.json
 **/local.properties
+**/facebook.properties
 
 # Debug/log files — internal only
 **/functions/CF_LOGS*.txt

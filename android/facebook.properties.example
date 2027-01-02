@@ -1,0 +1,2 @@
+# Copy to android/facebook.properties (gitignored) and set the Meta client token.
+facebookClientToken=

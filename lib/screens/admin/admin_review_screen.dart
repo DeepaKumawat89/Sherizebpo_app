@@ -2058,6 +2058,50 @@ class _SkeletonReviewCard extends StatelessWidget {
 // ═══════════════════════════════════════════════════════════════
 // AUDIO PLAYER WIDGET
 // ═══════════════════════════════════════════════════════════════
+/// Maps audio player / network errors to accurate, user-facing messages
+/// instead of hiding every failure behind "Recording not ready yet".
+@visibleForTesting
+String recordingPlaybackErrorMessage(Object error) {
+  final text = error.toString().toLowerCase();
+  if (error is PlayerException) {
+    final code = error.code;
+    if (code == 401 || text.contains('response code: 401')) {
+      return 'Session expired. Please sign in again.';
+    }
+    if (code == 403 || text.contains('response code: 403')) {
+      return 'You do not have access to this recording.';
+    }
+    if (code == 404 || text.contains('response code: 404')) {
+      return 'Recording not ready yet';
+    }
+    if (text.contains('response code: 500') ||
+        text.contains('response code: 502') ||
+        text.contains('response code: 503') ||
+        text.contains('response code: 504')) {
+      return 'Recording server unavailable. Tap retry.';
+    }
+  }
+  if (text.contains('response code: 401') || text.contains('unauthorized')) {
+    return 'Session expired. Please sign in again.';
+  }
+  if (text.contains('response code: 403') || text.contains('forbidden')) {
+    return 'You do not have access to this recording.';
+  }
+  if (text.contains('response code: 404')) {
+    return 'Recording not ready yet';
+  }
+  if (text.contains('cleartext')) {
+    return 'Secure playback blocked. Please update the app.';
+  }
+  if (text.contains('socketexception') ||
+      text.contains('network') ||
+      text.contains('connection') ||
+      text.contains('timeout')) {
+    return 'Network error loading recording. Tap retry.';
+  }
+  return 'Could not load recording. Tap retry.';
+}
+
 class _AudioPlayerWidget extends StatefulWidget {
   final String url;
   const _AudioPlayerWidget({required this.url});
@@ -2067,7 +2111,10 @@ class _AudioPlayerWidget extends StatefulWidget {
 
 
 class _AudioPlayerWidgetState extends State<_AudioPlayerWidget> {
-  final _player = AudioPlayer();
+  // Disable just_audio's cleartext 127.0.0.1 HTTP proxy so Authorization
+  // headers are sent directly by Media3/ExoPlayer over HTTPS while keeping
+  // android:usesCleartextTraffic="false" in release builds.
+  final _player = AudioPlayer(useProxyForRequestHeaders: false);
   bool _isPlaying = false;
   bool _isLoading = true;
   bool _hasError = false;
@@ -2078,53 +2125,56 @@ class _AudioPlayerWidgetState extends State<_AudioPlayerWidget> {
   @override
   void initState() {
     super.initState();
+    _player.positionStream.listen((p) {
+      if (mounted) setState(() => _position = p);
+    });
+    _player.durationStream.listen((d) {
+      if (mounted) setState(() => _duration = d ?? Duration.zero);
+    });
+    _player.playerStateStream.listen((state) {
+      if (mounted) {
+        setState(() {
+          _isPlaying = state.playing;
+          if (state.processingState == ProcessingState.completed) {
+            _player.seek(Duration.zero);
+            _player.pause();
+          }
+        });
+      }
+    });
     _initPlayer();
   }
 
   Future<void> _initPlayer() async {
-    if (mounted) setState(() { _isLoading = true; _hasError = false; });
+    if (mounted) setState(() { _isLoading = true; _hasError = false; _errorMsg = ''; });
     try {
       // Authenticate the recording proxy without putting a bearer token in
       // the URL, where it can leak through server logs, caches, and history.
       Map<String, String>? headers;
       if (widget.url.contains('/api/recording')) {
-        try {
-          final token = await FirebaseAuth.instance.currentUser?.getIdToken();
-          if (token != null && token.isNotEmpty) {
-            headers = {'Authorization': 'Bearer $token'};
+        final token = await FirebaseAuth.instance.currentUser?.getIdToken();
+        if (token == null || token.isEmpty) {
+          if (mounted) {
+            setState(() {
+              _isLoading = false;
+              _hasError = true;
+              _errorMsg = 'Sign in required to play recording.';
+            });
           }
-        } catch (tokenErr) {
-          debugPrint('Could not fetch auth token for recording: $tokenErr');
+          return;
         }
+        headers = {'Authorization': 'Bearer $token'};
       }
       await _player.setUrl(widget.url, headers: headers);
-
-      _player.positionStream.listen((p) {
-        if (mounted) setState(() => _position = p);
-      });
-      _player.durationStream.listen((d) {
-        if (mounted) setState(() => _duration = d ?? Duration.zero);
-      });
-      _player.playerStateStream.listen((state) {
-        if (mounted) {
-          setState(() {
-            _isPlaying = state.playing;
-            if (state.processingState == ProcessingState.completed) {
-              _player.seek(Duration.zero);
-              _player.pause();
-            }
-          });
-        }
-      });
       if (mounted) setState(() => _isLoading = false);
     } catch (e) {
-      debugPrint('Error loading audio: $e');
+      debugPrint('Error loading audio (${widget.url}): $e');
       if (mounted) {
         setState(() {
-        _isLoading = false;
-        _hasError = true;
-        _errorMsg = 'Recording not ready yet';
-      });
+          _isLoading = false;
+          _hasError = true;
+          _errorMsg = recordingPlaybackErrorMessage(e);
+        });
       }
     }
   }
@@ -2167,9 +2217,25 @@ class _AudioPlayerWidgetState extends State<_AudioPlayerWidget> {
             const Icon(LucideIcons.micOff,
                 size: 14, color: AppColors.textMuted),
             const SizedBox(width: 8),
-            Text(_errorMsg,
+            Expanded(
+              child: Text(
+                _errorMsg,
                 style: const TextStyle(
-                    fontSize: 12, color: AppColors.textMuted)),
+                    fontSize: 12, color: AppColors.textMuted),
+              ),
+            ),
+            TextButton(
+              onPressed: _initPlayer,
+              style: TextButton.styleFrom(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                minimumSize: Size.zero,
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+              child: const Text(
+                'Retry',
+                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+              ),
+            ),
           ],
         ),
       );

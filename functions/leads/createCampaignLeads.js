@@ -32,27 +32,45 @@ function normalizeLead(value, index) {
     if (!value || typeof value !== "object" || Array.isArray(value)) {
         invalid(`leads[${index}] must be an object.`);
     }
-    const allowed = ["name", "phone", "email", "city"];
+    const allowed = ["name", "phone", "email", "city", "customFields"];
     const extra = Object.keys(value).filter((key) => !allowed.includes(key));
     if (extra.length) invalid(`leads[${index}] contains unsupported fields.`);
 
-    const name = cleanText(value.name, `leads[${index}].name`, 120, true);
-    const phone = normalizePhone(value.phone);
-    if (!phone) invalid(`leads[${index}].phone must be a valid 10-digit Indian mobile number.`);
-    const email = cleanText(value.email, `leads[${index}].email`, 254).toLowerCase();
-    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-        invalid(`leads[${index}].email is invalid.`);
+    const name = cleanText(value.name, `leads[${index}].name`, 500);
+    const rawPhone = cleanText(value.phone, `leads[${index}].phone`, 100);
+    const phone = rawPhone ? (normalizePhone(rawPhone) || rawPhone) : "";
+    const email = cleanText(value.email, `leads[${index}].email`, 500).toLowerCase();
+    const city = cleanText(value.city, `leads[${index}].city`, 500);
+    const rawCustomFields = value.customFields ?? {};
+    if (typeof rawCustomFields !== "object" || Array.isArray(rawCustomFields)) {
+        invalid(`leads[${index}].customFields must be an object.`);
+    }
+    const customFields = Object.fromEntries(Object.entries(rawCustomFields)
+        .map(([key, fieldValue]) => [
+            cleanText(key, `leads[${index}].customFields key`, 150, true),
+            cleanText(String(fieldValue ?? ""), `leads[${index}].customFields.${key}`, 5000),
+        ])
+        .filter(([, fieldValue]) => fieldValue));
+    if (!name && !phone && !email && !city && Object.keys(customFields).length === 0) {
+        invalid(`leads[${index}] must contain at least one recognized lead detail.`);
     }
     return {
         name,
         phone,
         email,
-        city: cleanText(value.city, `leads[${index}].city`, 120),
+        city,
+        customFields,
     };
 }
 
 function sha256(value) {
     return crypto.createHash("sha256").update(value).digest("hex");
+}
+
+function leadDocumentId(campaignId, lead, uploadId, batchKey, index) {
+    const normalizedPhone = normalizePhone(lead.phone);
+    if (normalizedPhone) return sha256(`${campaignId}|${normalizedPhone}`);
+    return sha256(`${campaignId}|${uploadId}|${batchKey}|row-${index}`);
 }
 
 function safeCount(value) {
@@ -102,11 +120,17 @@ const createCampaignLeads = functions
         }
 
         const normalized = data.leads.map(normalizeLead);
-        const uniqueByPhone = new Map();
+        const uniquePhones = new Set();
+        const leads = [];
         for (const lead of normalized) {
-            if (!uniqueByPhone.has(lead.phone)) uniqueByPhone.set(lead.phone, lead);
+            const normalizedPhone = normalizePhone(lead.phone);
+            if (!normalizedPhone) {
+                leads.push(lead);
+            } else if (!uniquePhones.has(normalizedPhone)) {
+                uniquePhones.add(normalizedPhone);
+                leads.push(lead);
+            }
         }
-        const leads = [...uniqueByPhone.values()];
         const withinBatchDuplicates = normalized.length - leads.length;
         const fingerprint = sha256(JSON.stringify(leads));
         const batchReceiptId = sha256(`${uid}|${campaignId}|${uploadId}|${batchKey}`);
@@ -124,8 +148,8 @@ const createCampaignLeads = functions
         const campaignRef = db.collection("campaigns").doc(campaignId);
         const receiptRef = db.collection("campaign_lead_batches").doc(batchReceiptId);
         const uploadRef = db.collection("lead_uploads").doc(uploadDocumentId);
-        const leadRefs = leads.map((lead) => db.collection("campaign_leads")
-            .doc(sha256(`${campaignId}|${lead.phone}`)));
+        const leadRefs = leads.map((lead, index) => db.collection("campaign_leads")
+            .doc(leadDocumentId(campaignId, lead, uploadId, batchKey, index)));
 
         return db.runTransaction(async (transaction) => {
             const snapshots = await Promise.all([
@@ -171,7 +195,10 @@ const createCampaignLeads = functions
                 );
             }
 
-            const newLeads = leads.filter((lead, index) => !leadSnapshots[index].exists);
+            const newLeadEntries = leads
+                .map((lead, index) => ({ lead, ref: leadRefs[index] }))
+                .filter((_, index) => !leadSnapshots[index].exists);
+            const newLeads = newLeadEntries.map(entry => entry.lead);
             const existingCount = Math.max(
                 liveCount,
                 safeCount(campaign.leadCount),
@@ -186,8 +213,7 @@ const createCampaignLeads = functions
             }
 
             const now = admin.firestore.FieldValue.serverTimestamp();
-            for (const lead of newLeads) {
-                const leadRef = db.collection("campaign_leads").doc(sha256(`${campaignId}|${lead.phone}`));
+            for (const { lead, ref: leadRef } of newLeadEntries) {
                 transaction.create(leadRef, {
                     ...lead,
                     campaignId,

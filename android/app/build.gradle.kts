@@ -23,6 +23,18 @@ if (keystorePropertiesFile.exists()) {
     FileInputStream(keystorePropertiesFile).use(keystoreProperties::load)
 }
 
+// Meta's client token is injected from the local Android config or the build
+// environment. It is compiled into the app resource as required by the SDK,
+// but is never checked into source control.
+val facebookProperties = Properties()
+val facebookPropertiesFile = rootProject.file("facebook.properties")
+if (facebookPropertiesFile.exists()) {
+    FileInputStream(facebookPropertiesFile).use(facebookProperties::load)
+}
+val facebookClientToken = providers.environmentVariable("FACEBOOK_CLIENT_TOKEN")
+    .orElse(facebookProperties.getProperty("facebookClientToken") ?: "")
+    .get()
+
 android {
     namespace = "in.sherize.app"
     // Pin the production contract instead of inheriting values that can move
@@ -48,6 +60,7 @@ android {
         targetSdk = 36
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        resValue("string", "facebook_client_token", facebookClientToken)
     }
 
     signingConfigs {
@@ -77,4 +90,6 @@ flutter {
 dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
     implementation("com.google.android.gms:play-services-location:21.2.0")
+    // Meta (Facebook) Android Core SDK for App Install & App Launch tracking
+    implementation("com.facebook.android:facebook-core:19.1.0")
 }
